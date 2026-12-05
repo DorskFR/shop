@@ -26,6 +26,7 @@ Results come back as text or JSON: prices, ratings, specs and top reviews. No br
 | `hotpepper` | HotPepper Beauty salon pages (hair salons, barbers) |
 | `tabelog` | Tabelog restaurant pages |
 | `tablecheck` | TableCheck restaurant booking pages |
+| `sumo` | チケット大相撲 (sumo.pia.jp) and チケットぴあ sales pages for grand sumo tournaments |
 
 ```sh
 shop amazon search 電気ケトル --no-ads     # results with price, list price, rating, badges
@@ -43,6 +44,9 @@ shop apple refurb macbook-pro             # 整備済製品 with specs and price
 shop uniqlo item E465185-000              # price, rating, stock, colors and sizes, specs
 shop tabelog search ラーメン -a 渋谷 --sort rating   # hotpepper, tabelog, tablecheck: places
 shop hotpepper item H000419288            # rating, access, hours, coupons and menus
+shop sumo basho                           # upcoming tournaments: dates, venue, general sale date
+shop sumo days hatsu -d 2027-01-20        # status and price per seat class, sales page URLs
+shop --json sumo days 2027-01 --available # only buyable seats, for a watcher
 ```
 
 ## Install
@@ -131,6 +135,7 @@ Rakuten needs a free app from [Rakuten Web Service](https://webservice.rakuten.c
 - `price` saves Keepa's chart image only. Numeric price history needs a paid Keepa API key.
 - Scraping is against Amazon's conditions of use. Heavy use gets the IP challenged (exit code 3).
 - Rakuten returns review averages and counts, not review text.
+- `sumo` never buys or reserves: purchases, 定価リセール listings and resale alerts need a login, so it prints the public sales page URLs. Seat status is per seat class, not per seat. チケットぴあ requests are paced, so `sumo days` takes about 30 seconds (`--no-ticket-pia` skips it).
 
 ## Development
 

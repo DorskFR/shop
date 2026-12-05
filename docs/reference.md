@@ -17,6 +17,8 @@
 | `shop apple refurb [family]` | Apple Certified Refurbished (整備済製品): part number, name, URL, price, model, size, year, color, memory, storage, image. Family `mac` (default), `ipad`, `iphone` or a family such as `macbook-pro` |
 | `shop <hotpepper\|tabelog\|tablecheck> search [query] [-a area]` | Total count, page, places: id, name, URL, genre, area, access, rating, rating count, budget, badges, image |
 | `shop <hotpepper\|tabelog\|tablecheck> item <id\|url>` | Same fields plus address, hours, closed days, phone, booking URL, detail rows, menus (coupons, courses) and description |
+| `shop sumo basho [--all]` | Upcoming grand sumo tournaments: id (`YYYY-MM`), name, English name, venue, first and last day, general sale date, info, buy, price and availability URLs |
+| `shop sumo days [basho]` | One basho's sale state (`sale_open`, each seat group's state such as 予定枚数終了 and its sales page URL), resale opening date and rules, notes, and per day: date, weekday, day label (初日, 11日目, 千秋楽), opening time, `available`, buy URL and every seat class with price, status, source (`live` or `summary`), seat group and sales page URL |
 | `shop completions <bash\|zsh\|fish\|elvish\|powershell>` | Completion script on stdout |
 | `shop update [--check]` | Installs the latest GitHub release after checking its SHA-256; `--check` only reports |
 
@@ -43,6 +45,12 @@
 | `-a`, `--area` | hotpepper, tabelog, tablecheck search | Area, station or prefecture, e.g. `渋谷` |
 | `--sort` | hotpepper, tabelog, tablecheck search | `relevance`, `rating`, `reviews`, `newest`; each site supports a subset |
 | `--in-stock` | rakuten search | Only items in stock |
+| `--all` | sumo basho | Include basho that have ended |
+| `-d`, `--date YYYY-MM-DD` | sumo days | Only these days; repeat or separate with commas |
+| `--from`, `--to` | sumo days | Only days in this range |
+| `-s`, `--seat TEXT` | sumo days | Only seat classes whose name contains TEXT (`マス`, `イス`, `4人マス`, `タマリ`); full-width letters match |
+| `--available` | sumo days | Only seats with status `available`, `few` or `lottery`, and only days that have one |
+| `--no-ticket-pia` | sumo days | Skip チケットぴあ, which is paced (2 s between requests) to avoid its busy page |
 
 ## Output
 
@@ -102,3 +110,31 @@ Model ids are `<family>/<price key>`, e.g. `macbook-pro/14inch-silver-standard-m
 | `tablecheck` | TableCheck search API (the key the web app ships), 20 per call; a cuisine word searches by cuisine, other text by name; only `relevance` sort | `tablecheck.com/ja/<slug>` embedded app state, courses included | `sushi-ojima`, shop or reserve URL |
 
 Ratings: Tabelog scores out of 5 with two decimals, HotPepper Beauty review averages (search pages only carry the review count), TableCheck has none. `budget` is the price text the site shows (cut price, lunch and dinner ranges). Menu `price` is in yen, `price_text` keeps the site's wording.
+
+## Ticket endpoints
+
+`sumo` reads public pages only: no login, no form submission, nothing reserved.
+
+| Page | Used for |
+|---|---|
+| `sumo.pia.jp/` | Dates and general sale dates of later basho |
+| `sumo.pia.jp/sumoMM.jsp` (MM = 01, 03, 05, 07, 09, 11) | The month's current basho: name, dates, venue, general sale date |
+| `sumo.pia.jp/ticketMM.jsp` | Seat groups and their `select_type.ds?eventCd=…&rlsCd=…` links |
+| `sumo.pia.jp/ticketInformation.do?eventCd=…&rlsCd=…` | Live status and price of each seat class for every day of the basho (チケット大相撲) |
+| `w.pia.jp/t/sumo-MM/` → `t.pia.jp/pia/ticketInformation.do?…` | The same for チケットぴあ, which also sells 1人, 2人 and 3人マス. Releases sold only in セブン-イレブン stores carry no status and are skipped |
+| `sumo.pia.jp/vacant/vaMM.jsp` | 販売状況 summary table, refreshed weekdays 11:00 and 17:00 JST; used only for seat classes no live page lists (`source: summary`) |
+| `sumo.pia.jp/seatMM.jsp` | Prices of summary-only seats: 平日, 土日祝 or 14日目・千秋楽 tier |
+
+Seat status values:
+
+| Status | Live page | Summary table |
+|---|---|---|
+| `available` | `td_base_normal`, or a t.pia.jp seat without an icon | ○ (`maru`) |
+| `few` | `td_base_normal_s`, `ticketSelect__icon--few` | △ (`sankaku`) |
+| `lottery` | `td_base_normal_lot` | |
+| `sold_out` | `td_base_normal_out`, `ticketSelect__icon--close` | × (`batsu`) |
+| `not_offered` | `td_base_normal_no` | |
+| `not_on_sale` | | — (`dash`), before the general sale |
+| `unknown` | anything else | |
+
+Pia answers bursts with HTTP 429 and an 「アクセスが集中しております」 page; `shop` retries with backoff (3, 6, 12 s) and exits with code 3 if it persists. Buying, the 定価リセール listings and resale alerts need a login, so the URLs point at the public sales pages. Resale trading opens on the first Monday after the general sale.

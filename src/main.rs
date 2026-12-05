@@ -10,7 +10,7 @@ use shop::{
     fetch::{FetchError, Fetcher},
     hotpepper, iherb, ikea, keepa, monotaro, nitori,
     product::{self, Connector},
-    rakuten, tabelog, tablecheck, uniqlo, venue,
+    rakuten, sumo, tabelog, tablecheck, tickets, uniqlo, venue,
 };
 
 mod output;
@@ -19,7 +19,7 @@ mod update;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, apple, hotpepper, tabelog, tablecheck"
+    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, apple, hotpepper, tabelog, tablecheck, sumo"
 )]
 struct Cli {
     #[arg(long, global = true, help = "Print JSON instead of text")]
@@ -97,6 +97,13 @@ enum Store {
     Tablecheck {
         #[command(subcommand)]
         cmd: VenueCmd,
+    },
+    #[command(
+        about = "Grand sumo tickets from チケット大相撲 (sumo.pia.jp): basho dates, seat availability and prices per day"
+    )]
+    Sumo {
+        #[command(subcommand)]
+        cmd: SumoCmd,
     },
     #[command(
         about = "Print a shell completion script",
@@ -248,6 +255,52 @@ enum VenueCmd {
     },
 }
 
+#[derive(Subcommand)]
+enum SumoCmd {
+    #[command(about = "Upcoming basho with dates, venue and general sale date")]
+    Basho {
+        #[arg(long, help = "Include basho that have ended")]
+        all: bool,
+    },
+    #[command(
+        about = "Seat availability and price per day of a basho, with the sales page URL",
+        long_about = "Seat availability and price per day of a basho, with the sales page URL.\n\nStatus is live from each seat group's sales page; seat classes only listed in the 販売状況 table (refreshed weekdays 11:00/17:00) are marked summary. Buying needs a login, so nothing is bought or reserved.\n\n  shop sumo days                      # next basho\n  shop sumo days hatsu --date 2027-01-20\n  shop sumo days 2027-01 --from 2027-01-10 --to 2027-01-15 --available\n  shop --json sumo days 2027-01 --seat マス"
+    )]
+    Days {
+        #[arg(
+            help = "Basho: YYYY-MM, a date it runs on, a month (1, jan) or a name (hatsu, haru, natsu, nagoya, aki, kyushu) [default: next]"
+        )]
+        basho: Option<String>,
+        #[arg(
+            long,
+            short,
+            value_delimiter = ',',
+            help = "Only these days (YYYY-MM-DD), repeatable or comma separated"
+        )]
+        date: Vec<String>,
+        #[arg(long, help = "Only days on or after YYYY-MM-DD")]
+        from: Option<String>,
+        #[arg(long, help = "Only days on or before YYYY-MM-DD")]
+        to: Option<String>,
+        #[arg(
+            long,
+            short,
+            help = "Only seats whose name contains this text, e.g. マス, イス, 4人"
+        )]
+        seat: Option<String>,
+        #[arg(
+            long,
+            help = "Only seats that can be bought (available, few left, lottery)"
+        )]
+        available: bool,
+        #[arg(
+            long,
+            help = "Skip チケットぴあ (t.pia.jp), which is paced to avoid its busy page and adds ~20s"
+        )]
+        no_ticket_pia: bool,
+    },
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let notify =
@@ -353,6 +406,7 @@ fn run(cli: Cli) -> Result<()> {
         Store::Hotpepper { cmd } => run_venue(&hotpepper::HotPepper, cmd, json, cli.verbose),
         Store::Tabelog { cmd } => run_venue(&tabelog::Tabelog, cmd, json, cli.verbose),
         Store::Tablecheck { cmd } => run_venue(&tablecheck::TableCheck, cmd, json, cli.verbose),
+        Store::Sumo { cmd } => run_sumo(cmd, json, cli.verbose),
         Store::Rakuten { cmd } => {
             let fetcher = Fetcher::new(cli.verbose);
             let creds = rakuten_credentials()?;
@@ -483,6 +537,63 @@ fn run_venue(site: &dyn venue::Connector, cmd: VenueCmd, json: bool, verbose: bo
         VenueCmd::Item { id } => {
             let v = site.item(&fetcher, &id)?;
             emit(json, &v, || output::venue(&v))
+        }
+    }
+}
+
+fn run_sumo(cmd: SumoCmd, json: bool, verbose: bool) -> Result<()> {
+    let fetcher = Fetcher::new(verbose);
+    match cmd {
+        SumoCmd::Basho { all } => {
+            let events = sumo::list(&fetcher, all)?;
+            emit(json, &events, || output::ticket_events(&events))
+        }
+        SumoCmd::Days {
+            basho,
+            date,
+            from,
+            to,
+            seat,
+            available,
+            no_ticket_pia,
+        } => {
+            let parse = |s: &str| {
+                tickets::Date::parse(s).with_context(|| format!("not a YYYY-MM-DD date: {s}"))
+            };
+            let dates = date.iter().map(|d| parse(d)).collect::<Result<Vec<_>>>()?;
+            let from = from.as_deref().map(parse).transpose()?;
+            let to = to.as_deref().map(parse).transpose()?;
+            let events = sumo::list(&fetcher, false)?;
+            let event = sumo::pick(&events, basho.as_deref())?;
+            for d in &dates {
+                if *d < event.start || *d > event.end {
+                    bail!(
+                        "{} runs {} to {}; {d} is not one of its days",
+                        event.name,
+                        event.start,
+                        event.end
+                    );
+                }
+            }
+            let mut res = sumo::availability(&fetcher, event, !no_ticket_pia)?;
+            res.days.retain(|d| {
+                (dates.is_empty() || dates.contains(&d.date))
+                    && from.is_none_or(|f| d.date >= f)
+                    && to.is_none_or(|t| d.date <= t)
+            });
+            let seat = seat.map(|s| sumo::seat_key(&s));
+            for d in &mut res.days {
+                d.seats.retain(|s| {
+                    (!available || s.status.buyable())
+                        && seat
+                            .as_ref()
+                            .is_none_or(|k| sumo::seat_key(&s.name).contains(k.as_str()))
+                });
+            }
+            if available {
+                res.days.retain(|d| !d.seats.is_empty());
+            }
+            emit(json, &res, || output::ticket_availability(&res))
         }
     }
 }

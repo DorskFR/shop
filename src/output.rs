@@ -1,6 +1,6 @@
 use anstream::println;
 use anstyle::{AnsiColor, Style};
-use shop::{amazon, apple, keepa, product, rakuten, venue};
+use shop::{amazon, apple, keepa, product, rakuten, tickets, venue};
 
 const PRICE: Style = Style::new()
     .bold()
@@ -458,6 +458,126 @@ fn price(p: Option<u64>) -> String {
     match p {
         Some(p) => paint(PRICE, &yen(p)),
         None => paint(DIM, "no price"),
+    }
+}
+
+pub fn ticket_events(events: &[tickets::Event]) {
+    if events.is_empty() {
+        println!("{}", paint(DIM, "no upcoming events"));
+    }
+    for (i, e) in events.iter().enumerate() {
+        let mut head = format!("{:>2}. {}", i + 1, paint(TITLE, &e.name));
+        if let Some(en) = &e.name_en {
+            head.push_str(&format!("  {}", paint(DIM, en)));
+        }
+        println!("{head}");
+        let mut line = format!("    {} → {}", e.start, e.end);
+        if let Some(v) = &e.venue {
+            line.push_str(&format!("  {v}"));
+        }
+        println!("{line}");
+        if let Some(g) = e.general_sale {
+            println!("    general sale {g}");
+        }
+        println!("    {}", paint(DIM, &format!("{}  ({})", e.buy_url, e.id)));
+    }
+}
+
+fn cols(s: &str) -> usize {
+    s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum()
+}
+
+fn status(s: tickets::Status) -> String {
+    let text = format!("{} {}", s.mark(), s.label());
+    match s {
+        tickets::Status::Available | tickets::Status::Few | tickets::Status::Lottery => {
+            paint(PRICE, &text)
+        }
+        tickets::Status::SoldOut => paint(WARN, &text),
+        _ => paint(DIM, &text),
+    }
+}
+
+pub fn ticket_availability(a: &tickets::Availability) {
+    let e = &a.event;
+    let mut head = paint(TITLE, &e.name);
+    if let Some(en) = &e.name_en {
+        head.push_str(&format!("  {}", paint(DIM, en)));
+    }
+    println!("{head}");
+    let mut when = format!("{} → {}", e.start, e.end);
+    if let Some(v) = &e.venue {
+        when.push_str(&format!("  {v}"));
+    }
+    println!("{}{when}", label("dates"));
+    if let Some(g) = e.general_sale {
+        println!("{}{g}", label("general sale"));
+    }
+    println!(
+        "{}{}",
+        label("sale open"),
+        if a.sale_open { "yes" } else { "no" }
+    );
+    println!("{}{}", label("buy"), e.buy_url);
+    for g in &a.groups {
+        let state = g.state.as_deref().unwrap_or("on sale");
+        println!(
+            "{}{}  {}\n{}{}",
+            label("group"),
+            g.name,
+            paint(if g.state.is_some() { WARN } else { PRICE }, state),
+            label(""),
+            paint(DIM, &g.url)
+        );
+    }
+    if let Some(r) = &a.resale {
+        let from = r.opens.map(|d| format!("from {d}  ")).unwrap_or_default();
+        println!("{}{from}{}", label("resale"), paint(DIM, &r.url));
+    }
+    if a.days.is_empty() {
+        println!("\n{}", paint(DIM, "no matching days"));
+    }
+    for d in &a.days {
+        let mut line = format!(
+            "\n{} ({}) {}",
+            paint(TITLE, &d.date.to_string()),
+            d.weekday,
+            d.label
+        );
+        if let Some(o) = &d.open {
+            line.push_str(&format!("  open {o}"));
+        }
+        line.push_str("  ");
+        line.push_str(&if d.available {
+            paint(PRICE, "seats available")
+        } else if d.seats.iter().any(|s| s.status == tickets::Status::SoldOut) {
+            paint(WARN, "sold out")
+        } else {
+            paint(DIM, "no seats on sale")
+        });
+        println!("{line}");
+        let width = d.seats.iter().map(|s| cols(&s.name)).max().unwrap_or(0);
+        for s in &d.seats {
+            let price = s.price.map(yen).unwrap_or_default();
+            let pad = " ".repeat(width.saturating_sub(cols(&s.name)));
+            let src = match s.source {
+                tickets::Source::Live => s.group.clone().unwrap_or_default(),
+                tickets::Source::Summary => "summary table".to_string(),
+            };
+            println!(
+                "  {}{pad}  {:>9}  {}  {}",
+                s.name,
+                price,
+                status(s.status),
+                paint(DIM, &src)
+            );
+        }
+    }
+    if !a.notes.is_empty() {
+        println!();
+        for n in &a.notes {
+            println!("{}", paint(DIM, &format!("note: {n}")));
+        }
     }
 }
 

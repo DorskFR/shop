@@ -4,10 +4,12 @@ use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher, Response},
+    product::{self, Window},
     venue::{Connector, Menu, Query, SearchPage, Sort, Venue},
 };
 
 const SITE: &str = "https://tabelog.com";
+const PAGE_SIZE: u32 = 20;
 const PREFECTURES: [&str; 47] = [
     "hokkaido",
     "aomori",
@@ -137,6 +139,20 @@ pub fn search_url(q: &Query, area: Option<&Area>) -> Result<String> {
         }
     }
     Ok(url.into())
+}
+
+pub fn search_window(q: &Query) -> Result<Window> {
+    product::window("Tabelog", q.page, q.limit, PAGE_SIZE)
+}
+
+/// The window's site page URLs: page 1 is `first_url`, later pages follow the pagination of `first_page`.
+pub fn window_urls(w: &Window, first_url: &str, first_page: &str) -> Vec<String> {
+    w.pages()
+        .map_while(|p| match p {
+            1 => Some(first_url.to_string()),
+            _ => page_url(first_page, p),
+        })
+        .collect()
 }
 
 pub fn page_url(first_page: &str, page: u32) -> Option<String> {
@@ -745,23 +761,23 @@ fn resolve_area(fetcher: &Fetcher, area: &str) -> Result<Area> {
 
 impl Connector for Tabelog {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
+        let w = search_window(query)?;
         let area = query.area.map(|a| resolve_area(fetcher, a)).transpose()?;
         let url = search_url(query, area.as_ref())?;
         let first = fetch(fetcher, &url, "text/html")?.body;
         let page = parse_search(&first)?;
-        if query.page <= 1 {
-            return Ok(page);
-        }
-        let Some(next) = page_url(&first, query.page) else {
-            return Ok(SearchPage {
-                total: page.total,
-                page: query.page,
-                items: Vec::new(),
-            });
-        };
-        let mut res = parse_search(&fetch(fetcher, &next, "text/html")?.body)?;
-        res.page = query.page;
-        Ok(res)
+        let urls = window_urls(&w, &url, &first);
+        let mut first_items = Some(page.items);
+        let items = w.collect(|p| match urls.get((p - w.first) as usize) {
+            None => Ok(Vec::new()),
+            Some(_) if p == 1 => Ok(first_items.take().unwrap_or_default()),
+            Some(u) => Ok(parse_search(&fetch(fetcher, u, "text/html")?.body)?.items),
+        })?;
+        Ok(SearchPage {
+            total: page.total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Venue> {

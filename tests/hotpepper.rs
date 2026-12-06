@@ -1,6 +1,8 @@
 use shop::{
     fetch::FetchError,
-    hotpepper::{is_blocked, parse_id, parse_item, parse_menus, parse_search, search_url},
+    hotpepper::{
+        is_blocked, parse_id, parse_item, parse_menus, parse_search, search_url, search_urls,
+    },
     venue::{Query, Sort},
 };
 
@@ -240,18 +242,46 @@ fn ids() {
 }
 
 #[test]
+fn limit_is_the_page_size() {
+    let urls = |page, limit| {
+        search_urls(&Query {
+            limit,
+            ..query("カット", None, page, Sort::Relevance)
+        })
+    };
+    let base = "https://beauty.hotpepper.jp/CSP/bt/salonSearch/search/?freeword=%E3%82%AB%E3%83%83%E3%83%88&searchGender=ALL&sortType=popular";
+    assert_eq!(urls(2, None).unwrap(), [format!("{base}&pn=2")]);
+    assert_eq!(urls(2, Some(10)).unwrap(), [base.to_string()]);
+    assert_eq!(urls(3, Some(10)).unwrap(), [format!("{base}&pn=2")]);
+    assert_eq!(
+        urls(2, Some(15)).unwrap(),
+        [base.to_string(), format!("{base}&pn=2")]
+    );
+    assert_eq!(
+        urls(1, Some(50)).unwrap(),
+        [
+            base.to_string(),
+            format!("{base}&pn=2"),
+            format!("{base}&pn=3")
+        ]
+    );
+    let e = urls(1, Some(81)).unwrap_err().to_string();
+    assert!(e.contains("HotPepper") && e.contains("at most 80"), "{e}");
+}
+
+#[test]
 fn urls() {
-    let u = search_url(&query("カット", Some("渋谷"), 1, Sort::Relevance)).unwrap();
+    let u = search_url(&query("カット", Some("渋谷"), 1, Sort::Relevance), 1).unwrap();
     assert_eq!(
         u,
         "https://beauty.hotpepper.jp/CSP/bt/salonSearch/search/?freeword=%E3%82%AB%E3%83%83%E3%83%88+%E6%B8%8B%E8%B0%B7&searchGender=ALL&sortType=popular"
     );
-    let u = search_url(&query("", Some("新宿"), 3, Sort::Relevance)).unwrap();
+    let u = search_url(&query("", Some("新宿"), 3, Sort::Relevance), 3).unwrap();
     assert!(u.contains("freeword=%E6%96%B0%E5%AE%BF&"));
     assert!(u.ends_with("&pn=3"));
-    assert!(search_url(&query(" ", None, 1, Sort::Relevance)).is_err());
+    assert!(search_url(&query(" ", None, 1, Sort::Relevance), 1).is_err());
     for s in [Sort::Rating, Sort::Reviews, Sort::Newest] {
-        let err = search_url(&query("カット", None, 1, s)).unwrap_err();
+        let err = search_url(&query("カット", None, 1, s), 1).unwrap_err();
         assert!(err.to_string().contains("does not support --sort"));
     }
 }

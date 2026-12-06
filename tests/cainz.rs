@@ -1,5 +1,5 @@
 use shop::{
-    cainz::{parse_id, parse_item, parse_search, search_url},
+    cainz::{parse_id, parse_item, parse_search, search_urls},
     product::{Query, Sort},
 };
 
@@ -136,21 +136,56 @@ fn ids() {
     assert_eq!(parse_id("https://www.cainz.com/g/.html"), None);
 }
 
+fn url(text: &str, page: u32, limit: Option<u32>, sort: Sort) -> anyhow::Result<String> {
+    let urls = search_urls(&query(text, page, limit, sort))?;
+    assert_eq!(urls.len(), 1, "{urls:?}");
+    Ok(urls[0].clone())
+}
+
 #[test]
 fn urls() {
     assert_eq!(
-        search_url(&query("ドライバー", 1, None, Sort::Relevance)).unwrap(),
+        url("ドライバー", 1, None, Sort::Relevance).unwrap(),
         "https://www.cainz.com/search/?q=%E3%83%89%E3%83%A9%E3%82%A4%E3%83%90%E3%83%BC"
     );
     assert_eq!(
-        search_url(&query("x", 3, Some(60), Sort::PriceAsc)).unwrap(),
-        "https://www.cainz.com/search/?q=x&sortRule=lowPrice&displaySize=80&page=3"
+        url("x", 2, Some(80), Sort::PriceAsc).unwrap(),
+        "https://www.cainz.com/search/?q=x&sortRule=lowPrice&displaySize=80&page=2"
     );
     assert!(
-        search_url(&query("x", 1, None, Sort::PriceDesc))
+        url("x", 1, None, Sort::PriceDesc)
             .unwrap()
             .contains("sortRule=highPrice")
     );
-    assert!(search_url(&query("x", 1, None, Sort::Newest)).is_err());
-    assert!(search_url(&query("x", 1, None, Sort::Reviews)).is_err());
+    assert!(url("x", 1, None, Sort::Newest).is_err());
+    assert!(url("x", 1, None, Sort::Reviews).is_err());
+}
+
+#[test]
+fn limit_is_the_page_size() {
+    let urls = |page, limit| search_urls(&query("x", page, limit, Sort::Relevance)).unwrap();
+    let base = "https://www.cainz.com/search/?q=x";
+    assert_eq!(urls(3, None), [format!("{base}&page=3")]);
+    assert_eq!(urls(2, Some(10)), [base.to_string()]);
+    assert_eq!(urls(2, Some(30)), [format!("{base}&displaySize=80")]);
+    assert_eq!(
+        urls(3, Some(60)),
+        [format!("{base}&page=4"), format!("{base}&page=5")]
+    );
+    assert_eq!(
+        urls(2, Some(50)),
+        [format!("{base}&page=2"), format!("{base}&page=3")]
+    );
+    assert_eq!(
+        urls(2, Some(70)),
+        [
+            format!("{base}&displaySize=80"),
+            format!("{base}&displaySize=80&page=2")
+        ]
+    );
+    assert_eq!(urls(1, Some(320)).len(), 4);
+    let e = search_urls(&query("x", 1, Some(321), Sort::Relevance))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("Cainz") && e.contains("at most 320"), "{e}");
 }

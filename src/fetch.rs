@@ -78,6 +78,7 @@ impl Fetcher {
             .body_mut()
             .with_config()
             .limit(32 * 1024 * 1024)
+            .lossy_utf8(true)
             .read_to_string()
             .with_context(|| format!("reading {url}"))?;
         if self.verbose {
@@ -173,6 +174,7 @@ impl Fetcher {
             .body_mut()
             .with_config()
             .limit(32 * 1024 * 1024)
+            .lossy_utf8(true)
             .read_to_string()
             .with_context(|| format!("reading {url}"))?;
         if self.verbose {

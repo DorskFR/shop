@@ -4,10 +4,11 @@ use serde_json::Value;
 use crate::{
     fetch::{FetchError, Fetcher},
     next::{self, push_unique, text, yen},
-    product::{Connector, Product, Query, SearchPage, Sort, unsupported_sort},
+    product::{self, Connector, Product, Query, SearchPage, Sort, Window, unsupported_sort},
 };
 
 const SITE: &str = "https://www.monotaro.com";
+const PAGE_SIZE: u32 = 40;
 const IMAGES: &str = "https://jp.images-monotaro.com/Monotaro3/pi/full/";
 
 pub struct Monotaro;
@@ -39,7 +40,18 @@ pub fn sort_param(sort: Sort) -> Result<Option<&'static str>> {
     }
 }
 
-pub fn search_url(query: &Query) -> Result<String> {
+pub fn search_window(query: &Query) -> Result<Window> {
+    product::window("Monotaro", query.page, query.limit, PAGE_SIZE)
+}
+
+pub fn search_urls(query: &Query) -> Result<Vec<String>> {
+    search_window(query)?
+        .pages()
+        .map(|p| search_url(query, p))
+        .collect()
+}
+
+pub fn search_url(query: &Query, site_page: u32) -> Result<String> {
     let mut url = url::Url::parse(&format!("{SITE}/s/"))?;
     {
         let mut q = url.query_pairs_mut();
@@ -47,8 +59,8 @@ pub fn search_url(query: &Query) -> Result<String> {
         if let Some(s) = sort_param(query.sort)? {
             q.append_pair("sort", s);
         }
-        if query.page > 1 {
-            q.append_pair("page", &query.page.to_string());
+        if site_page > 1 {
+            q.append_pair("page", &site_page.to_string());
         }
     }
     Ok(url.into())
@@ -228,18 +240,6 @@ impl Variant<'_> {
     }
 }
 
-fn yen_label(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::from("￥");
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
     let flight = next::flight(html);
     let lds = next::ld_json(html);
@@ -348,7 +348,7 @@ pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
             if let (Some(lo), Some(hi)) = (min, max)
                 && hi > lo
             {
-                badges.push(format!("{}～{}", yen_label(lo), yen_label(hi)));
+                badges.push(format!("{}～{}", product::yen(lo), product::yen(hi)));
             }
             min
         }
@@ -425,17 +425,22 @@ fn fetch_page(fetcher: &Fetcher, url: &str) -> Result<(u16, String)> {
 
 impl Connector for Monotaro {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let (status, body) = fetch_page(fetcher, &search_url(query)?)?;
-        if status == 404 {
-            return Ok(SearchPage {
-                total: Some(0),
-                page: query.page.max(1),
-                items: Vec::new(),
-            });
-        }
-        let mut page = parse_search(&body)?;
-        page.page = query.page.max(1);
-        Ok(page)
+        let mut total = None;
+        let items = search_window(query)?.collect(|p| {
+            let (status, body) = fetch_page(fetcher, &search_url(query, p)?)?;
+            if status == 404 {
+                total = total.or(Some(0));
+                return Ok(Vec::new());
+            }
+            let page = parse_search(&body)?;
+            total = total.or(page.total);
+            Ok(page.items)
+        })?;
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Product> {

@@ -120,7 +120,7 @@ In a terminal each line is drawn in its colour. An ambiguous name such as `デ�
 ### Pipe results into other tools
 
 ```console
-$ shop --json amazon search 電気ケトル --no-ads -n 4 | jq -r '.[] | [.price_value, .rating, .rating_count, .asin] | @tsv'
+$ shop --json amazon search 電気ケトル --no-ads -n 4 | jq -r '.items[] | [.price_value, .rating, .rating_count, .asin] | @tsv'
 1529.0	4.1	17268	B01BET65BI
 3852.0	4.2	336	B0F93QQJQJ
 1440.0	4.1	17268	B081NSM9V9

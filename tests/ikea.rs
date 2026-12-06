@@ -102,20 +102,43 @@ fn search_url_and_sort() {
 #[test]
 fn paging_window() {
     assert_eq!(
-        ikea::page_window(&query(Sort::Relevance, 1, None)),
+        ikea::page_window(&query(Sort::Relevance, 1, None)).unwrap(),
         (24, 0, 24)
     );
     assert_eq!(
-        ikea::page_window(&query(Sort::Relevance, 3, Some(10))),
+        ikea::page_window(&query(Sort::Relevance, 3, Some(10))).unwrap(),
         (30, 20, 10)
     );
     assert_eq!(
-        ikea::page_window(&query(Sort::Relevance, 0, Some(5))),
+        ikea::page_window(&query(Sort::Relevance, 0, Some(5))).unwrap(),
         (5, 0, 5)
+    );
+    assert_eq!(
+        ikea::page_window(&query(Sort::Relevance, 5, Some(100))).unwrap(),
+        (500, 400, 100)
     );
     let u = ikea::search_url(&query(Sort::Relevance, 3, Some(10))).unwrap();
     assert!(u.contains("size=30"));
     assert!(u.contains("q=%E3%82%BD%E3%83%95%E3%82%A1"));
+}
+
+#[test]
+fn paging_past_the_fetch_cap_is_an_error() {
+    for (page, limit) in [
+        (21, None),
+        (6, Some(100)),
+        (1, Some(501)),
+        (u32::MAX, Some(u32::MAX)),
+    ] {
+        let q = query(Sort::Relevance, page, limit);
+        let e = ikea::page_window(&q).unwrap_err().to_string();
+        assert_eq!(
+            e,
+            "IKEA search returns at most 500 results; use a smaller --page or -n"
+        );
+        assert!(ikea::search_url(&q).is_err());
+    }
+    assert!(ikea::page_window(&query(Sort::Relevance, 20, None)).is_ok());
 }
 
 #[test]

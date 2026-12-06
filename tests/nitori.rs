@@ -1,6 +1,9 @@
 use shop::{
     fetch::FetchError,
-    nitori::{self, Verdict, classify_response, parse_id, parse_item, parse_search, search_url},
+    nitori::{
+        self, Verdict, classify_response, parse_id, parse_item, parse_search, search_urls,
+        search_window,
+    },
     product::{Query, Sort},
 };
 
@@ -161,8 +164,9 @@ fn ids_and_urls() {
 
 #[test]
 fn search_url_params() {
-    let u = url::Url::parse(&search_url(&query("毛布 冬", 3, Some(10), Sort::PriceAsc)).unwrap())
-        .unwrap();
+    let urls = search_urls(&query("毛布 冬", 3, Some(10), Sort::PriceAsc)).unwrap();
+    assert_eq!(urls.len(), 1);
+    let u = url::Url::parse(&urls[0]).unwrap();
     let get = |k: &str| {
         u.query_pairs()
             .find(|(n, _)| n == k)
@@ -182,8 +186,48 @@ fn sort_mapping() {
     assert_eq!(nitori::sort_param(Sort::PriceDesc), "price-desc");
     assert_eq!(nitori::sort_param(Sort::Reviews), "ratingCount-desc");
     assert_eq!(nitori::sort_param(Sort::Newest), "effective_date-desc");
-    let u = search_url(&query("a:b", 0, None, Sort::Relevance)).unwrap();
+    let u = &search_urls(&query("a:b", 0, None, Sort::Relevance)).unwrap()[0];
     assert!(u.contains("currentPage=0") && u.contains("query=a+b"));
+}
+
+fn pages(text: &str, page: u32, limit: Option<u32>) -> Vec<(String, String)> {
+    search_urls(&query(text, page, limit, Sort::Relevance))
+        .unwrap()
+        .iter()
+        .map(|u| {
+            let u = url::Url::parse(u).unwrap();
+            let get = |k: &str| u.query_pairs().find(|(n, _)| n == k).unwrap().1.to_string();
+            (get("currentPage"), get("pageSize"))
+        })
+        .collect()
+}
+
+#[test]
+fn limit_is_the_page_size() {
+    let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(pages("ソファ", 1, None), [s("0", "24")]);
+    assert_eq!(pages("ソファ", 2, None), [s("1", "24")]);
+    assert_eq!(pages("ソファ", 2, Some(10)), [s("1", "10")]);
+    assert_eq!(pages("ソファ", 3, Some(60)), [s("2", "60")]);
+    assert_eq!(
+        pages("ソファ", 2, Some(100)),
+        [s("1", "60"), s("2", "60"), s("3", "60")]
+    );
+    assert_eq!(
+        search_window(&query("ソファ", 2, Some(100), Sort::Relevance))
+            .unwrap()
+            .skip,
+        40
+    );
+}
+
+#[test]
+fn limit_over_four_api_pages_is_an_error() {
+    assert_eq!(pages("ソファ", 2, Some(230)).len(), 5);
+    let e = search_urls(&query("ソファ", 1, Some(241), Sort::Relevance))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("Nitori") && e.contains("at most 240"), "{e}");
 }
 
 #[test]

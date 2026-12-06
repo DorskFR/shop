@@ -1,7 +1,13 @@
-use std::sync::LazyLock;
+use std::{collections::HashMap, sync::LazyLock};
 
+use anyhow::{Result, bail};
 use scraper::{ElementRef, Html, Selector};
 use serde::Serialize;
+
+use crate::{fetch::Fetcher, product};
+
+/// Numbered (non-sponsored) results on a grid search page.
+pub const PAGE_SIZE: u32 = 48;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -120,6 +126,13 @@ fn is_asin(s: &str) -> bool {
 }
 
 #[derive(Debug, Serialize)]
+pub struct SearchPage {
+    pub total: Option<u64>,
+    pub page: u32,
+    pub items: Vec<SearchResult>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct SearchResult {
     pub asin: String,
     pub title: String,
@@ -198,6 +211,91 @@ sel!(ARIA_LINK, "a[aria-label]");
 sel!(SECONDARY, ".a-size-base.a-color-secondary");
 sel!(DELIVERY, r#"[data-cy="delivery-recipe"]"#);
 sel!(S_IMAGE, "img.s-image");
+sel!(RANGE_HEADER, ".s-breadcrumb-header-text span");
+
+pub type Range = (u64, u64);
+
+/// The numbers Amazon gives the results on a page: `1-48件`, `49-96 of over 1,000 results`.
+pub fn result_range(html: &str) -> Option<Range> {
+    let doc = Html::parse_document(html);
+    let header = doc.select(&RANGE_HEADER).next().map(text)?;
+    let num = |s: &str| {
+        s.trim_matches(|c: char| !c.is_ascii_digit())
+            .replace(',', "")
+            .parse::<u64>()
+            .ok()
+    };
+    header.split_whitespace().find_map(|tok| {
+        let (a, b) = tok.split_once(['-', '–'])?;
+        Some((num(a)?, num(b)?)).filter(|(a, b)| a <= b)
+    })
+}
+
+pub fn page_size((first, last): Range, site_page: u32) -> Option<u32> {
+    let size = match site_page {
+        0 | 1 if first == 1 => last,
+        0 | 1 => return None,
+        p => {
+            let before = first.checked_sub(1)?;
+            let pages = u64::from(p - 1);
+            (before % pages == 0).then_some(before / pages)?
+        }
+    };
+    u32::try_from(size).ok().filter(|s| *s > 0)
+}
+
+/// One search page as Amazon shows it, sponsored results included unless `no_ads`; with `limit`,
+/// results `(page-1)*limit+1 ..= page*limit` of Amazon's numbered results (sponsored ones are not numbered).
+pub fn search(
+    fetcher: &Fetcher,
+    market: Market,
+    query: &str,
+    page: u32,
+    sort: Sort,
+    limit: Option<u32>,
+    no_ads: bool,
+) -> Result<SearchPage> {
+    let page = page.max(1);
+    let get = |p: u32, first: bool| -> Result<(Vec<SearchResult>, Option<Range>)> {
+        let html = fetcher.amazon(&search_url(market, query, p, sort), market)?;
+        let results = parse_search(&html, market);
+        if first && results.is_empty() && !html.contains("s-search-result") {
+            bail!("no search results found on the page (layout changed or empty result)");
+        }
+        Ok((results, result_range(&html)))
+    };
+    let Some(n) = limit else {
+        let (mut items, _) = get(page, true)?;
+        if no_ads {
+            items.retain(|r| !r.sponsored);
+        }
+        return Ok(SearchPage {
+            total: None,
+            page,
+            items,
+        });
+    };
+    let mut w = product::window("Amazon", page, Some(n), PAGE_SIZE)?;
+    let (results, range) = get(w.first, true)?;
+    let mut fetched = HashMap::from([(w.first, results)]);
+    if let Some(size) = range.and_then(|r| page_size(r, w.first))
+        && size != w.size
+    {
+        w = product::window("Amazon", page, Some(n), size)?;
+    }
+    let items = w.collect(|p| {
+        let results = match fetched.remove(&p) {
+            Some(r) => r,
+            None => get(p, false)?.0,
+        };
+        Ok(results.into_iter().filter(|r| !r.sponsored).collect())
+    })?;
+    Ok(SearchPage {
+        total: None,
+        page,
+        items,
+    })
+}
 
 pub fn parse_search(html: &str, market: Market) -> Vec<SearchResult> {
     let doc = Html::parse_document(html);

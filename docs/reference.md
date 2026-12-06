@@ -4,7 +4,7 @@
 
 | Command | Output |
 |---|---|
-| `shop amazon search <query>` | ASIN, title, URL, price, list price, rating, rating count, "bought in past month", sponsored flag, badges, delivery, image |
+| `shop amazon search <query>` | Total (always `null`), page, items: ASIN, title, URL, price, list price, rating, rating count, "bought in past month", sponsored flag, badges, delivery, image |
 | `shop amazon item <asin\|url>` | Title, brand, price, list price, availability, seller, rating, rating count, histogram, categories, bullet points, specification rows, image, top reviews |
 | `shop amazon reviews <asin\|url>` | Top reviews: id, author, rating, title, date, verified purchase, variant, helpful votes, body |
 | `shop amazon price <asin\|url>` | Writes Keepa's price history chart (Amazon and new offers) as a PNG; prints the path and the Keepa product page. JSON: asin, market, range, path, chart URL, Keepa URL |
@@ -30,13 +30,13 @@
 | `--json` | all | JSON on stdout instead of text |
 | `-v`, `--verbose` | all | Requests and HTTP status on stderr |
 | `-m`, `--market jp\|com` | amazon | Marketplace, default `jp`. A product URL selects its own marketplace |
-| `--page N` | search | Result page |
+| `--page P` | search | Page of N results (N from `-n`): results (P-1)×N+1 to P×N of the site's list. See [Paging](#paging) |
 | `--sort` | amazon search | `relevance`, `price-asc`, `price-desc`, `reviews`, `newest` |
-| `--no-ads` | amazon search | Drop sponsored results |
+| `--no-ads` | amazon search | Drop sponsored results (with `-n` they are already left out) |
 | `--range N` | amazon price | Days of history, default 365 |
 | `--width`, `--height` | amazon price | Chart size in pixels, default 1200x350 |
 | `-o`, `--output PATH` | amazon price | PNG path, default `<asin>-<range>d.png` in the current directory |
-| `-n N` | search | Amazon, iHerb, IKEA, Nitori, Uniqlo, Cainz, Monotaro: keep the first N results. Rakuten: results per page, max 30 |
+| `-n N` | search | Results per page; default the site's own page size. Each connector's maximum is in [Paging](#paging). Rakuten: results per page, default and max 30 |
 | `-n N` | apple models, refurb | Keep the first N results |
 | `--sort` | rakuten search | `standard`, `price-asc`, `price-desc`, `reviews`, `rating`, `newest` |
 | `--min-price`, `--max-price` | rakuten search | Price range in yen |
@@ -56,6 +56,26 @@
 | `--first`, `--last` | transit | First (始発) or last (終電) train on `YYYY-MM-DD` |
 | `--sort` | transit | `fast` (到着時刻順, default), `changes` (乗換回数順), `cheap` (料金の安い順) |
 | `--no-ticket-pia` | sumo days | Skip チケットぴあ, which is paced (2 s between requests) to avoid its busy page |
+
+### Paging
+
+`--page P -n N` returns results (P-1)×N+1 to P×N, so paging with the same `-n` never skips or repeats a result. Without `-n`, N is the site's page size and a page is one request. Otherwise the connector fetches the site pages that cover the window, in order, and stops at the first short page (end of results). A window may take at most 5 site requests, so `-n` has a maximum; a larger `-n` is an error (exit code 1), never silently cut. `total` is the count the site reports.
+
+| Connector | Site page (default N) | Max `-n` |
+|---|---|---|
+| `amazon` | 48 numbered results; without `-n`, the page as the site shows it, sponsored results included | 192 |
+| `iherb` | 48 | 192 |
+| `ikea` | 24 | 500, and P×N at most 500 |
+| `nitori` | 24; one request up to 60 | 240 |
+| `uniqlo` | 36; one request up to 100 | 400 |
+| `cainz` | 40 or 80 | 320 |
+| `monotaro` | 40 | 160 |
+| `hotpepper` | 20 | 80 |
+| `tabelog` | 20 | 80 |
+| `tablecheck` | 20 | 80; a name search returns at most 20 in total (P×N at most 20) |
+| `rakuten` | 30 (`-n` is the API's page size) | 30 |
+
+Amazon numbers its results (`1-48件`) without the sponsored ones, so with `-n` only numbered results are counted and returned. Amazon list layouts (16 per page) are detected from that header; their max `-n` is 64.
 
 ## Output
 
@@ -90,13 +110,13 @@ Endpoint `https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701`
 | Connector | Search | Item | IDs accepted |
 |---|---|---|---|
 | `iherb` | `jp.iherb.com/search` HTML, 48 per page | `catalog.app.iherb.com/product/<id>` JSON | `70316`, `jp.iherb.com/pr/<slug>/<id>` |
-| `ikea` | `sik.search.blue.cdtapps.com/jp/ja/search-result-page` JSON, up to 500 results | `ikea.com/jp/ja/p/-<id>/` JSON-LD and HTML, stock from `api.salesitem.ingka.com` | `40432112`, `404.321.12`, `s49434096`, product URL |
-| `nitori` | `nitori-net.jp/occ/v2/nitorinet/nitori/products/search` JSON | `.../products/<code>` JSON | `8761161s`, `nitori-net.jp/ec/product/<code>/` |
-| `cainz` | `cainz.com/search/?q=` page, Next.js server payload, 40 per page (80 with `-n` over 40) | `cainz.com/g/<jan>.html` server payload and JSON-LD, stock from the page | `4549509677048`, product URL |
+| `ikea` | `sik.search.blue.cdtapps.com/jp/ja/search-result-page` JSON; no offset, so it fetches P×N results (at most 500) and keeps the last N | `ikea.com/jp/ja/p/-<id>/` JSON-LD and HTML, stock from `api.salesitem.ingka.com` | `40432112`, `404.321.12`, `s49434096`, product URL |
+| `nitori` | `nitori-net.jp/occ/v2/nitorinet/nitori/products/search` JSON, `currentPage`/`pageSize`, up to 60 per request | `.../products/<code>` JSON | `8761161s`, `nitori-net.jp/ec/product/<code>/` |
+| `cainz` | `cainz.com/search/?q=` page, Next.js server payload, 40 per page, or 80 (`displaySize=80`) when that takes fewer requests | `cainz.com/g/<jan>.html` server payload and JSON-LD, stock from the page | `4549509677048`, product URL |
 | `monotaro` | `monotaro.com/s/?q=` page, Next.js server payload, 40 product groups per page; no match is HTTP 404 | `monotaro.com/g/<group>/` or `/p/<4>/<4>/` server payload and JSON-LD | group `00005028`, order code `02196704`, group or item URL |
-| `uniqlo` | `uniqlo.com/jp/api/commerce/v5/ja/products` JSON, up to 100 per page | `.../products/<id>/price-groups/<pg>/details` and `/l2s` stock JSON | `E465185-000`, `465185`, product URL |
+| `uniqlo` | `uniqlo.com/jp/api/commerce/v5/ja/products` JSON, `limit`/`offset`, up to 100 per request | `.../products/<id>/price-groups/<pg>/details` and `/l2s` stock JSON | `E465185-000`, `465185`, product URL |
 
-Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, `price` is the cheapest and a badge shows the range, e.g. `￥2,990～￥6,490`. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
+Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, a badge shows the range, e.g. `￥2,990～￥6,490`. Nitori `price` is the price the site lists for the product (its default variant), not necessarily the cheapest; Monotaro group `price` is the cheapest variant. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
 
 `in_stock` is `true` or `false` when the shop gives a flag and `null` when it gives none: Cainz `selectable`, Monotaro `canOrder`, Uniqlo `sales`, iHerb out-of-stock flag, IKEA stock API. Nitori search has no stock data, so it is always `null`.
 
@@ -116,7 +136,7 @@ Model ids are `<family>/<price key>`, e.g. `macbook-pro/14inch-silver-standard-m
 |---|---|---|---|
 | `hotpepper` | `beauty.hotpepper.jp/CSP/bt/salonSearch/search/` HTML, 20 per page; `--area` joins the free word; only `relevance` sort | `beauty.hotpepper.jp/slnH<id>/` HTML and JSON-LD, coupons and menus from `/coupon/` | `H000419288`, salon or booking URL |
 | `tabelog` | `tabelog.com/rst/rstsearch` HTML; `--area` resolved through the site's suggest API; sorts `rating`, `reviews`, `newest` (new openings) | Restaurant page HTML and JSON-LD, courses from the top page | `13003367`, `tokyo/A1303/A130301/13003367`, restaurant URL |
-| `tablecheck` | TableCheck search API (the key the web app ships), 20 per call; a cuisine word searches by cuisine, other text by name; only `relevance` sort | `tablecheck.com/ja/<slug>` embedded app state, courses included | `sushi-ojima`, shop or reserve URL |
+| `tablecheck` | TableCheck search API (the key the web app ships), `hits`/`offset`, 20 per call; a cuisine word searches by cuisine, other text by name; only `relevance` sort | `tablecheck.com/ja/<slug>` embedded app state, courses included | `sushi-ojima`, shop or reserve URL |
 
 Ratings: Tabelog scores out of 5 with two decimals, HotPepper Beauty review averages (search pages only carry the review count), TableCheck has none. `budget` is the price text the site shows (cut price, lunch and dinner ranges). Menu `price` is in yen, `price_text` keeps the site's wording.
 

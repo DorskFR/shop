@@ -4,10 +4,12 @@ use serde_json::Value;
 use crate::{
     fetch::{FetchError, Fetcher},
     next::{self, push_unique, text, yen},
-    product::{Connector, Product, Query, SearchPage, Sort, unsupported_sort},
+    product::{self, Connector, Product, Query, SearchPage, Sort, Window, unsupported_sort},
 };
 
 const SITE: &str = "https://www.cainz.com";
+const PAGE_SIZE: u32 = 40;
+const LARGE_PAGE_SIZE: u32 = 80;
 
 pub struct Cainz;
 
@@ -20,7 +22,26 @@ pub fn sort_param(sort: Sort) -> Result<Option<&'static str>> {
     }
 }
 
-pub fn search_url(query: &Query) -> Result<String> {
+pub fn search_window(query: &Query) -> Result<Window> {
+    let n = query.limit.unwrap_or(PAGE_SIZE);
+    let requests = |size| {
+        let w = Window::new(query.page, n, size);
+        w.last - w.first
+    };
+    let size = if requests(LARGE_PAGE_SIZE) < requests(PAGE_SIZE) {
+        LARGE_PAGE_SIZE
+    } else {
+        PAGE_SIZE
+    };
+    product::window("Cainz", query.page, query.limit, size)
+}
+
+pub fn search_urls(query: &Query) -> Result<Vec<String>> {
+    let w = search_window(query)?;
+    w.pages().map(|p| search_url(query, p, w.size)).collect()
+}
+
+pub fn search_url(query: &Query, site_page: u32, size: u32) -> Result<String> {
     let mut url = url::Url::parse(&format!("{SITE}/search/"))?;
     {
         let mut q = url.query_pairs_mut();
@@ -28,11 +49,11 @@ pub fn search_url(query: &Query) -> Result<String> {
         if let Some(s) = sort_param(query.sort)? {
             q.append_pair("sortRule", s);
         }
-        if query.limit.is_some_and(|n| n > 40) {
+        if size == LARGE_PAGE_SIZE {
             q.append_pair("displaySize", "80");
         }
-        if query.page > 1 {
-            q.append_pair("page", &query.page.to_string());
+        if site_page > 1 {
+            q.append_pair("page", &site_page.to_string());
         }
     }
     Ok(url.into())
@@ -280,10 +301,22 @@ fn fetch_page(fetcher: &Fetcher, url: &str, what: &str) -> Result<String> {
 
 impl Connector for Cainz {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let body = fetch_page(fetcher, &search_url(query)?, "search")?;
-        let mut page = parse_search(&body)?;
-        page.page = query.page.max(1);
-        Ok(page)
+        let w = search_window(query)?;
+        let mut total = None;
+        let items = w.collect(|p| {
+            let page = parse_search(&fetch_page(
+                fetcher,
+                &search_url(query, p, w.size)?,
+                "search",
+            )?)?;
+            total = total.or(page.total);
+            Ok(page.items)
+        })?;
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Product> {

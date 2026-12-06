@@ -59,7 +59,7 @@
 
 ## Output
 
-Text output is colored when stdout is a terminal. `NO_COLOR=1`, a pipe or `--json` turn color off.
+Text output is colored when stdout is a terminal. `NO_COLOR=1`, a pipe or `--json` turn color off. Control characters and bidi overrides in shop data are shown as visible `\u{…}` escapes in text output; `--json` keeps the raw strings.
 
 | Variable | Effect |
 |---|---|
@@ -74,6 +74,8 @@ Text output is colored when stdout is a terminal. `NO_COLOR=1`, a pipe or `--jso
 | 1 | Error: bad input, API error, page layout not recognised |
 | 3 | Blocked: captcha, 503 or challenge page |
 | 4 | Page not found, or a refusal disguised as one (`amazon price`: Keepa has no data for the ASIN) |
+
+A malformed id is bad input (1); an id the shop does not know is not found (4). An unknown `--area` exits 4. Rakuten exits 3 when the API rate-limits (HTTP 429/503 or `too_many_requests`) and 4 when `rakuten item` matches nothing. iHerb retries 403, 429 and challenge pages up to 4 times with backoff (0.5 s, 1 s, 2 s plus jitter, or `Retry-After`), a 429 only once, then exits 3.
 
 ## Rakuten API
 
@@ -94,7 +96,9 @@ Endpoint `https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701`
 | `monotaro` | `monotaro.com/s/?q=` page, Next.js server payload, 40 product groups per page; no match is HTTP 404 | `monotaro.com/g/<group>/` or `/p/<4>/<4>/` server payload and JSON-LD | group `00005028`, order code `02196704`, group or item URL |
 | `uniqlo` | `uniqlo.com/jp/api/commerce/v5/ja/products` JSON, up to 100 per page | `.../products/<id>/price-groups/<pg>/details` and `/l2s` stock JSON | `E465185-000`, `465185`, product URL |
 
-Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax.
+Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, `price` is the cheapest and a badge shows the range, e.g. `￥2,990～￥6,490`. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
+
+`in_stock` is `true` or `false` when the shop gives a flag and `null` when it gives none: Cainz `selectable`, Monotaro `canOrder`, Uniqlo `sales`, iHerb out-of-stock flag, IKEA stock API. Nitori search has no stock data, so it is always `null`.
 
 ## Apple endpoints
 

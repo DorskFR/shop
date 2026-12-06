@@ -182,3 +182,39 @@ Pia answers bursts with HTTP 429 and an 「アクセスが集中しておりま�
 | `s` | 0 arrival time, 1 fare, 2 changes |
 
 Yahoo silently picks the first station when a name matches several (`otherQueryInfo.fromList`/`toList`); `shop` treats a name as ambiguous unless it equals a candidate's name or label, and then lists the candidates instead of routes. A route URL ends in `#routeNN`. An unknown station redirects to the top page (exit code 4); Yahoo's 障害 error page exits with code 3.
+
+## Limitations
+
+- Amazon shows full review lists only to signed-in users, so `reviews` returns the 5 to 13 top reviews from the product page.
+- amazon.com refuses plain HTTP from Japanese IPs. `-m com` exits with code 3 there.
+- iHerb search sometimes gets a Cloudflare challenge; `shop` retries, then exits with code 3. iHerb items have no variants.
+- Nitori answers in 8 to 10 seconds per request and reports no list price or item stock.
+- IKEA search has no offset, so page N fetches N pages of results. Stock is country-wide, not per store.
+- Cainz store stock is for the default pickup store the site picks; choosing a store needs a login. Cainz has no `reviews` or `newest` sort.
+- Monotaro search lists product groups; `item` on a group shows up to 50 variants with their order codes and part numbers. Monotaro has no `newest` sort.
+- Apple `models` and `configure` cover Mac families (macbook-air, macbook-pro, macbook-neo, imac, mac-mini, mac-studio); iPad and iPhone buy pages use another layout. `refurb` covers mac, ipad and iphone.
+- Decathlon search and category list only what the site's search index holds, fewer than the category page's product count. Stock is per size for home delivery; store stock is not read. `--sort reviews` sorts by rating.
+- DCM (dcm-ekurashi.com) is not supported: DCM Online is suspended for a security inspection and every page redirects to a maintenance notice.
+- Muji is not supported: muji.com does not answer plain HTTP clients.
+- `price` saves Keepa's chart image only. Numeric price history needs a paid Keepa API key.
+- Scraping is against Amazon's conditions of use. Heavy use gets the IP challenged (exit code 3).
+- Rakuten returns review averages and counts, not review text.
+- `transit` returns the first three routes Yahoo!乗換案内 shows, with IC fares. Yahoo pages cannot be embedded and have no image or API endpoint.
+- `sumo` never buys or reserves: purchases, 定価リセール listings and resale alerts need a login, so it prints the public sales page URLs. Seat status is per seat class, not per seat. チケットぴあ requests are paced, so `sumo days` takes about 30 seconds (`--no-ticket-pia` skips it).
+
+## Example: train route
+
+```console
+$ shop transit 舞浜 両国 --arrive 2027-01-20T11:30 --sort changes
+舞浜 → 両国  arrive by 2027-01-20 11:30  sorted fewest changes
+両国: also 両国(都営線), 川根両国, 両国リバーセンター(水上バス)
+
+Route 1  10:42 → 11:27  45 min (36 on board)  1 change  ￥341 IC  [楽 fewest changes]  [安 cheapest]
+        10:42  舞浜    1番線
+               ┃ JR武蔵野線 府中本町行  #dc3255  2 stops  [10両] 中 後
+  10:54 11:03  西船橋  10番線 → 3・4番線  wait 9 min
+               ┃ JR総武線 三鷹行  #ffde00  8 stops
+  11:27        両国    1番線
+```
+
+In a terminal each line is drawn in its colour. An ambiguous name such as `ディズニー` prints the candidate stations and exits with code 1.

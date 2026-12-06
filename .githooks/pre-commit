@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if git diff --cached --name-only --diff-filter=ACMR | grep -q '\.rs$'; then
+	cargo fmt --all --check
+fi

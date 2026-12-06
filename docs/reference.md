@@ -19,6 +19,7 @@
 | `shop <hotpepper\|tabelog\|tablecheck> item <id\|url>` | Same fields plus address, hours, closed days, phone, booking URL, detail rows, menus (coupons, courses) and description |
 | `shop sumo basho [--all]` | Upcoming grand sumo tournaments: id (`YYYY-MM`), name, English name, venue, first and last day, general sale date, info, buy, price and availability URLs |
 | `shop sumo days [basho]` | One basho's sale state (`sale_open`, each seat group's state such as 予定枚数終了 and its sales page URL), resale opening date and rules, notes, and per day: date, weekday, day label (初日, 11日目, 千秋楽), opening time, `available`, buy URL and every seat class with price, status, source (`live` or `summary`), seat group and sales page URL |
+| `shop transit <from> <to>` | Resolved station names, candidate stations (name, label, code), search URL, and three routes: departure and arrival time, duration and on-board minutes, changes, IC fare, distance, fastest/cheapest/fewest-changes flags, URL, and steps: line, line colour (`#rrggbb`), direction, walk flag, from and to station with time and platform, transfer wait, intermediate stops with times, car position, note. An ambiguous name gives `ambiguous: true`, no routes and exit code 1 |
 | `shop completions <bash\|zsh\|fish\|elvish\|powershell>` | Completion script on stdout |
 | `shop update [--check]` | Installs the latest GitHub release after checking its SHA-256; `--check` only reports |
 
@@ -50,6 +51,10 @@
 | `--from`, `--to` | sumo days | Only days in this range |
 | `-s`, `--seat TEXT` | sumo days | Only seat classes whose name contains TEXT (`マス`, `イス`, `4人マス`, `タマリ`); full-width letters match |
 | `--available` | sumo days | Only seats with status `available`, `few` or `lottery`, and only days that have one |
+| `--depart` | transit | Depart at `YYYY-MM-DDTHH:MM` or `HH:MM` today, Japan time; default now |
+| `--arrive` | transit | Arrive by `YYYY-MM-DDTHH:MM` or `HH:MM` today |
+| `--first`, `--last` | transit | First (始発) or last (終電) train on `YYYY-MM-DD` |
+| `--sort` | transit | `fast` (到着時刻順, default), `changes` (乗換回数順), `cheap` (料金の安い順) |
 | `--no-ticket-pia` | sumo days | Skip チケットぴあ, which is paced (2 s between requests) to avoid its busy page |
 
 ## Output
@@ -138,3 +143,14 @@ Seat status values:
 | `unknown` | anything else | |
 
 Pia answers bursts with HTTP 429 and an 「アクセスが集中しております」 page; `shop` retries with backoff (3, 6, 12 s) and exits with code 3 if it persists. Buying, the 定価リセール listings and resale alerts need a login, so the URLs point at the public sales pages. Resale trading opens on the first Monday after the general sale.
+
+## Transit endpoint
+
+`transit` reads `transit.yahoo.co.jp/search/result?from=…&to=…&y=YYYY&m=MM&d=DD&hh=H&m1=<minute tens>&m2=<minute units>&type=…&s=…&ticket=ic`, the same URL it prints, and parses the page's `__NEXT_DATA__` JSON (`naviSearchParam`).
+
+| Parameter | Values |
+|---|---|
+| `type` | 1 depart, 4 arrive, 3 first train, 2 last train |
+| `s` | 0 arrival time, 1 fare, 2 changes |
+
+Yahoo silently picks the first station when a name matches several (`otherQueryInfo.fromList`/`toList`); `shop` treats a name as ambiguous unless it equals a candidate's name or label, and then lists the candidates instead of routes. A route URL ends in `#routeNN`. An unknown station redirects to the top page (exit code 4); Yahoo's 障害 error page exits with code 3.

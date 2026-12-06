@@ -27,6 +27,7 @@ Results come back as text or JSON: prices, ratings, specs and top reviews. No br
 | `tabelog` | Tabelog restaurant pages |
 | `tablecheck` | TableCheck restaurant booking pages |
 | `sumo` | チケット大相撲 (sumo.pia.jp) and チケットぴあ sales pages for grand sumo tournaments |
+| `transit` | Yahoo!乗換案内 (transit.yahoo.co.jp) route search |
 
 ```sh
 shop amazon search 電気ケトル --no-ads     # results with price, list price, rating, badges
@@ -47,6 +48,7 @@ shop hotpepper item H000419288            # rating, access, hours, coupons and m
 shop sumo basho                           # upcoming tournaments: dates, venue, general sale date
 shop sumo days hatsu -d 2027-01-20        # status and price per seat class, sales page URLs
 shop --json sumo days 2027-01 --available # only buyable seats, for a watcher
+shop transit 舞浜 両国 --arrive 2027-01-20T11:30   # routes: lines, colours, platforms, changes, IC fare
 ```
 
 ## Install
@@ -98,6 +100,23 @@ rating       ★4.1 (17268)
              5★ 53%  4★ 24%  3★ 13%  2★ 4%  1★ 6%
 ```
 
+### Find a train route
+
+```console
+$ shop transit 舞浜 両国 --arrive 2027-01-20T11:30 --sort changes
+舞浜 → 両国  arrive by 2027-01-20 11:30  sorted fewest changes
+両国: also 両国(都営線), 川根両国, 両国リバーセンター(水上バス)
+
+Route 1  10:42 → 11:27  45 min (36 on board)  1 change  ￥341 IC  [楽 fewest changes]  [安 cheapest]
+        10:42  舞浜    1番線
+               ┃ JR武蔵野線 府中本町行  #dc3255  2 stops  [10両] 中 後
+  10:54 11:03  西船橋  10番線 → 3・4番線  wait 9 min
+               ┃ JR総武線 三鷹行  #ffde00  8 stops
+  11:27        両国    1番線
+```
+
+In a terminal each line is drawn in its colour. An ambiguous name such as `ディズニー` prints the candidate stations and exits with code 1.
+
 ### Pipe results into other tools
 
 ```console
@@ -135,6 +154,7 @@ Rakuten needs a free app from [Rakuten Web Service](https://webservice.rakuten.c
 - `price` saves Keepa's chart image only. Numeric price history needs a paid Keepa API key.
 - Scraping is against Amazon's conditions of use. Heavy use gets the IP challenged (exit code 3).
 - Rakuten returns review averages and counts, not review text.
+- `transit` returns the first three routes Yahoo!乗換案内 shows, with IC fares. Yahoo pages cannot be embedded and have no image or API endpoint.
 - `sumo` never buys or reserves: purchases, 定価リセール listings and resale alerts need a login, so it prints the public sales page URLs. Seat status is per seat class, not per seat. チケットぴあ requests are paced, so `sumo days` takes about 30 seconds (`--no-ticket-pia` skips it).
 
 ## Development

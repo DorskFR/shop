@@ -1,4 +1,6 @@
-use anyhow::{Result, bail};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{Result, anyhow, bail};
 use scraper::{ElementRef, Html, Selector};
 use serde_json::Value;
 
@@ -11,7 +13,10 @@ const SITE: &str = "https://jp.iherb.com";
 const CATALOG: &str = "https://catalog.app.iherb.com";
 const IMAGE: &str = "https://cloudinary.images-iherb.com/image/upload/f_auto,q_auto:eco/images";
 const COOKIE: &str = "ih-preference=country=JP&currency=JPY&language=ja-JP";
-const ATTEMPTS: usize = 8;
+const ATTEMPTS: usize = 4;
+const MAX_429_RETRIES: usize = 1;
+const BASE_DELAY_MS: u64 = 500;
+const MAX_RETRY_AFTER_SECS: u64 = 10;
 
 pub struct Iherb;
 
@@ -356,21 +361,87 @@ fn raw_get(fetcher: &Fetcher, url: &str, accept: &str) -> Result<(u16, String)> 
     Ok((r.status, r.body))
 }
 
+pub fn parse_retry_after(value: Option<&str>) -> Option<Duration> {
+    let secs: u64 = value?.trim().parse().ok()?;
+    Some(Duration::from_secs(secs.min(MAX_RETRY_AFTER_SECS)))
+}
+
+/// `failed` is the zero-based index of the attempt that was just rejected; `jitter` is in 0..=1000.
+pub fn retry_delay(failed: usize, retry_after: Option<Duration>, jitter: u32) -> Duration {
+    if let Some(d) = retry_after {
+        return d;
+    }
+    let base = BASE_DELAY_MS << failed.min(6);
+    Duration::from_millis(base + base * u64::from(jitter.min(1000)) / 2000)
+}
+
+fn jitter() -> u32 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    nanos % 1001
+}
+
+pub struct Attempt {
+    pub status: u16,
+    pub body: String,
+    pub retry_after: Option<String>,
+}
+
+pub fn get_with_retry(
+    mut get: impl FnMut() -> Result<Attempt>,
+    mut sleep: impl FnMut(Duration),
+    verbose: bool,
+) -> Result<(u16, String)> {
+    let mut last = String::from("Cloudflare challenge");
+    let mut throttled = 0;
+    for failed in 0..ATTEMPTS {
+        let a = get()?;
+        if !(a.status == 403 || a.status == 429 || is_challenge(&a.body)) {
+            return Ok((a.status, a.body));
+        }
+        last = format!("HTTP {} Cloudflare challenge", a.status);
+        if a.status == 429 {
+            throttled += 1;
+            if throttled > MAX_429_RETRIES {
+                break;
+            }
+        }
+        if failed + 1 == ATTEMPTS {
+            break;
+        }
+        let retry_after = if a.status == 429 {
+            parse_retry_after(a.retry_after.as_deref())
+        } else {
+            None
+        };
+        let delay = retry_delay(failed, retry_after, jitter());
+        if verbose {
+            eprintln!(
+                "shop: iHerb {last}, retrying in {}ms (attempt {} of {ATTEMPTS})",
+                delay.as_millis(),
+                failed + 2
+            );
+        }
+        sleep(delay);
+    }
+    Err(FetchError::Blocked(format!("iHerb: {last} (retry later)")).into())
+}
+
 impl Iherb {
     fn get_ok(&self, fetcher: &Fetcher, url: &str, accept: &str) -> Result<(u16, String)> {
-        let mut last = String::from("Cloudflare challenge");
-        for _ in 0..ATTEMPTS {
-            let (status, body) = raw_get(fetcher, url, accept)?;
-            if status == 403 || status == 429 || is_challenge(&body) {
-                last = format!("HTTP {status} Cloudflare challenge");
-                continue;
-            }
-            return Ok((status, body));
-        }
-        Err(FetchError::Blocked(format!(
-            "iHerb: {last} on {ATTEMPTS} attempts (retry later)"
-        ))
-        .into())
+        get_with_retry(
+            || {
+                let (status, body) = raw_get(fetcher, url, accept)?;
+                Ok(Attempt {
+                    status,
+                    body,
+                    retry_after: None,
+                })
+            },
+            std::thread::sleep,
+            fetcher.verbose,
+        )
     }
 }
 
@@ -386,10 +457,9 @@ impl Connector for Iherb {
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Product> {
         let Some(id) = parse_id(id_or_url) else {
-            return Err(FetchError::NotFound(format!(
+            return Err(anyhow!(
                 "'{id_or_url}' is not an iHerb product id or jp.iherb.com/pr/... URL"
-            ))
-            .into());
+            ));
         };
         let (status, body) = self.get_ok(fetcher, &catalog_url(&id), "application/json")?;
         match status {

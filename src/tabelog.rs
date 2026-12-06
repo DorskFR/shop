@@ -766,10 +766,9 @@ impl Connector for Tabelog {
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Venue> {
         let Some(id) = parse_id(id_or_url) else {
-            return Err(FetchError::NotFound(format!(
+            bail!(
                 "'{id_or_url}' is not a Tabelog restaurant id or tabelog.com/<pref>/A..../A....../<id>/ URL"
-            ))
-            .into());
+            );
         };
         let r = fetch(fetcher, &item_url(&id), "text/html")?;
         parse_item(&r.body)

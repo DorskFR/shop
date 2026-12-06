@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use scraper::{Html, Node};
 use serde_json::Value;
 
@@ -147,6 +147,9 @@ fn parse_search_item(p: &Value) -> Option<Product> {
             push_unique(&mut badges, t);
         }
     }
+    if let Some(range) = price_range_badge(&p["priceRange"]) {
+        badges.push(range);
+    }
     let image =
         text(&p["images"][0]["url"]).or_else(|| text(&p["images"]["PRIMARY"]["product"]["url"]));
     Some(Product {
@@ -156,12 +159,30 @@ fn parse_search_item(p: &Value) -> Option<Product> {
         price: yen(&p["price"]["value"]),
         rating: rating(&p["averageRating"], reviews),
         rating_count: reviews,
-        in_stock: Some(true),
+        in_stock: None,
         badges,
         image,
         id,
         ..Product::default()
     })
+}
+
+fn format_yen(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::from("￥");
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn price_range_badge(range: &Value) -> Option<String> {
+    let min = yen(&range["minPrice"]["value"])?;
+    let max = yen(&range["maxPrice"]["value"])?;
+    (max > min).then(|| format!("{}～{}", format_yen(min), format_yen(max)))
 }
 
 fn api_error(v: &Value) -> Option<String> {
@@ -290,6 +311,27 @@ pub fn parse_item(body: &str) -> Result<Product> {
     })
 }
 
+pub enum Verdict {
+    Body,
+    Retry(u16),
+    Blocked(String),
+    Fail(u16),
+}
+
+pub fn classify_response(status: u16, body: &str) -> Verdict {
+    let html = body.trim_start().starts_with('<');
+    match status {
+        403 => Verdict::Blocked("Nitori: HTTP 403 from Akamai".into()),
+        429 => Verdict::Blocked("Nitori: HTTP 429 (rate limited)".into()),
+        500.. => Verdict::Retry(status),
+        s if s < 400 && html => Verdict::Blocked("Nitori: got an HTML page instead of JSON".into()),
+        s if s >= 400 && (html || serde_json::from_str::<Value>(body).is_err()) => {
+            Verdict::Fail(status)
+        }
+        _ => Verdict::Body,
+    }
+}
+
 fn fetch_json(fetcher: &Fetcher, url: &str) -> Result<String> {
     let headers = [
         ("Accept", "application/json"),
@@ -297,25 +339,25 @@ fn fetch_json(fetcher: &Fetcher, url: &str) -> Result<String> {
         ("Referer", "https://www.nitori-net.jp/ec/"),
     ];
     let mut last = anyhow!("Nitori: no attempt made");
+    let mut last_status = 0;
     for _ in 0..ATTEMPTS {
         match fetcher.get(url, &headers) {
-            Ok(r) if r.status == 403 => {
-                return Err(FetchError::Blocked("Nitori: HTTP 403 from Akamai".into()).into());
-            }
-            Ok(r) if r.status >= 500 => {
-                last = anyhow!(
-                    "Nitori: HTTP {} (the shop's API is overloaded or in maintenance)",
-                    r.status
-                );
-            }
-            Ok(r) if r.body.trim_start().starts_with('<') && r.status < 400 => {
-                return Err(
-                    FetchError::Blocked("Nitori: got an HTML page instead of JSON".into()).into(),
-                );
-            }
-            Ok(r) => return Ok(r.body),
+            Ok(r) => match classify_response(r.status, &r.body) {
+                Verdict::Body => return Ok(r.body),
+                Verdict::Blocked(msg) => return Err(FetchError::Blocked(msg).into()),
+                Verdict::Fail(status) => bail!("Nitori: HTTP {status}"),
+                Verdict::Retry(status) => {
+                    last_status = status;
+                    last = anyhow!(
+                        "Nitori: HTTP {status} (the shop's API is overloaded or in maintenance)"
+                    );
+                }
+            },
             Err(e) => last = e,
         }
+    }
+    if last_status == 503 {
+        return Err(FetchError::Blocked(last.to_string()).into());
     }
     Err(last)
 }

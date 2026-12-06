@@ -1,6 +1,6 @@
 use shop::{
     fetch::FetchError,
-    nitori::{self, parse_id, parse_item, parse_search, search_url},
+    nitori::{self, Verdict, classify_response, parse_id, parse_item, parse_search, search_url},
     product::{Query, Sort},
 };
 
@@ -38,7 +38,10 @@ fn search_fixture() {
     assert_eq!(first.price, Some(2990));
     assert_eq!(first.rating, Some(4.62));
     assert_eq!(first.rating_count, Some(39));
-    assert_eq!(first.badges, ["一部値下げ", "2026年モデル"]);
+    assert_eq!(
+        first.badges,
+        ["一部値下げ", "2026年モデル", "￥2,990～￥6,490"]
+    );
     assert!(
         first
             .image
@@ -181,4 +184,58 @@ fn sort_mapping() {
     assert_eq!(nitori::sort_param(Sort::Newest), "effective_date-desc");
     let u = search_url(&query("a:b", 0, None, Sort::Relevance)).unwrap();
     assert!(u.contains("currentPage=0") && u.contains("query=a+b"));
+}
+
+#[test]
+fn search_does_not_claim_stock() {
+    let page = parse_search(&fixture("search.json")).unwrap();
+    assert!(page.items.iter().all(|i| i.in_stock.is_none()));
+}
+
+#[test]
+fn search_price_range_badge() {
+    let page = parse_search(&fixture("search.json")).unwrap();
+    assert!(
+        page.items[1]
+            .badges
+            .contains(&"￥4,990～￥8,490".to_string())
+    );
+    let flat = r#"{"products":[{"code":"a","name":"A","priceRange":
+        {"minPrice":{"value":1000.0},"maxPrice":{"value":1000.0}}}]}"#;
+    let page = parse_search(flat).unwrap();
+    assert!(page.items[0].badges.is_empty());
+}
+
+#[test]
+fn classify_blocked_statuses() {
+    assert!(matches!(
+        classify_response(429, "<html>"),
+        Verdict::Blocked(_)
+    ));
+    assert!(matches!(classify_response(403, "{}"), Verdict::Blocked(_)));
+    assert!(matches!(
+        classify_response(503, "<html>"),
+        Verdict::Retry(503)
+    ));
+}
+
+#[test]
+fn classify_http_errors() {
+    assert!(matches!(
+        classify_response(404, "<html>nope</html>"),
+        Verdict::Fail(404)
+    ));
+    assert!(matches!(classify_response(400, "bad"), Verdict::Fail(400)));
+    assert!(matches!(
+        classify_response(400, r#"{"errors":[{"type":"UnknownIdentifierError"}]}"#),
+        Verdict::Body
+    ));
+    assert!(matches!(
+        classify_response(200, r#"{"products":[]}"#),
+        Verdict::Body
+    ));
+    assert!(matches!(
+        classify_response(200, "<html>"),
+        Verdict::Blocked(_)
+    ));
 }

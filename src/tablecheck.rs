@@ -63,10 +63,7 @@ impl Connector for TableCheck {
         let destination = match query.area.map(str::trim).filter(|a| !a.is_empty()) {
             Some(area) => {
                 let body = fetch_api(fetcher, &destination_url(area)?)?;
-                Some(
-                    parse_destination(&body)?
-                        .ok_or_else(|| anyhow!("TableCheck: unknown area {area:?}"))?,
-                )
+                Some(require_destination(area, parse_destination(&body)?)?)
             }
             None => None,
         };
@@ -401,6 +398,10 @@ fn hits<'a>(root: &'a Value, doc: &'a str) -> impl Iterator<Item = &'a Value> + 
         .filter(|c| !c["id"].as_str().unwrap_or("").starts_with("group:"))
         .map(|c| &c["fields"])
         .filter(move |f| f["sddocname"] == doc)
+}
+
+pub fn require_destination(area: &str, found: Option<Destination>) -> Result<Destination> {
+    found.ok_or_else(|| FetchError::NotFound(format!("TableCheck area {area:?}")).into())
 }
 
 pub fn parse_destination(body: &str) -> Result<Option<Destination>> {

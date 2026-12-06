@@ -3,7 +3,8 @@ use shop::{
     fetch::FetchError,
     tablecheck::{
         Destination, Keyword, booking_url, destination_url, is_challenge, parse_destination,
-        parse_id, parse_item, parse_search, parse_search_with, resolve_keyword, search_url,
+        parse_id, parse_item, parse_search, parse_search_with, require_destination,
+        resolve_keyword, search_url,
     },
     venue::{Query, Sort},
 };
@@ -347,5 +348,14 @@ fn challenge_detection() {
     assert!(!is_challenge(&fixture("item.html")));
     assert!(is_challenge(
         "<html><head><title>Just a moment...</title></head></html>"
+    ));
+}
+
+#[test]
+fn unknown_area_is_not_found() {
+    let err = require_destination("nowhere", None).unwrap_err();
+    assert!(matches!(
+        err.downcast_ref::<FetchError>(),
+        Some(FetchError::NotFound(_))
     ));
 }

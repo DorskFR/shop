@@ -1,7 +1,12 @@
+use std::{cell::RefCell, time::Duration};
+
 use shop::{
     fetch::FetchError,
-    iherb::{html_to_text, is_challenge, parse_id, parse_item, parse_search, search_url},
-    product::{Query, Sort},
+    iherb::{
+        Attempt, Iherb, get_with_retry, html_to_text, is_challenge, parse_id, parse_item,
+        parse_retry_after, parse_search, retry_delay, search_url,
+    },
+    product::{Connector, Query, Sort},
 };
 
 fn fixture(name: &str) -> String {
@@ -198,4 +203,106 @@ fn html_text() {
         html_to_text("<ul><li>a</li><li>b&nbsp;c</li></ul><p>x<br>y</p>"),
         "・a\n・b c\nx\ny"
     );
+}
+
+fn attempt(status: u16, retry_after: Option<&str>) -> anyhow::Result<Attempt> {
+    Ok(Attempt {
+        status,
+        body: "x".into(),
+        retry_after: retry_after.map(str::to_string),
+    })
+}
+
+#[test]
+fn backoff_schedule() {
+    let ms = |f, j| retry_delay(f, None, j).as_millis();
+    assert_eq!([ms(0, 0), ms(1, 0), ms(2, 0)], [500, 1000, 2000]);
+    assert_eq!(ms(0, 1000), 750);
+    assert_eq!(ms(2, 1000), 3000);
+    assert_eq!(ms(0, 5000), 750);
+}
+
+#[test]
+fn retry_after_parsing() {
+    assert_eq!(parse_retry_after(Some("3")), Some(Duration::from_secs(3)));
+    assert_eq!(parse_retry_after(Some(" 7 ")), Some(Duration::from_secs(7)));
+    assert_eq!(
+        parse_retry_after(Some("999")),
+        Some(Duration::from_secs(10))
+    );
+    assert_eq!(
+        parse_retry_after(Some("Wed, 21 Oct 2026 07:28:00 GMT")),
+        None
+    );
+    assert_eq!(parse_retry_after(None), None);
+    assert_eq!(
+        retry_delay(0, Some(Duration::from_secs(4)), 500),
+        Duration::from_secs(4)
+    );
+}
+
+#[test]
+fn retries_403_then_gives_up() {
+    let calls = RefCell::new(0);
+    let sleeps = RefCell::new(Vec::new());
+    let e = get_with_retry(
+        || {
+            *calls.borrow_mut() += 1;
+            attempt(403, None)
+        },
+        |d| sleeps.borrow_mut().push(d),
+        false,
+    )
+    .unwrap_err();
+    assert_eq!(*calls.borrow(), 4);
+    assert_eq!(sleeps.borrow().len(), 3);
+    assert!(matches!(
+        e.downcast_ref::<FetchError>(),
+        Some(FetchError::Blocked(_))
+    ));
+}
+
+#[test]
+fn retries_429_once_and_honours_retry_after() {
+    let calls = RefCell::new(0);
+    let sleeps = RefCell::new(Vec::new());
+    let e = get_with_retry(
+        || {
+            *calls.borrow_mut() += 1;
+            attempt(429, Some("2"))
+        },
+        |d| sleeps.borrow_mut().push(d),
+        false,
+    )
+    .unwrap_err();
+    assert_eq!(*calls.borrow(), 2);
+    assert_eq!(*sleeps.borrow(), [Duration::from_secs(2)]);
+    assert!(matches!(
+        e.downcast_ref::<FetchError>(),
+        Some(FetchError::Blocked(_))
+    ));
+}
+
+#[test]
+fn succeeds_after_a_retry() {
+    let calls = RefCell::new(0);
+    let r = get_with_retry(
+        || {
+            *calls.borrow_mut() += 1;
+            attempt(if *calls.borrow() == 1 { 403 } else { 200 }, None)
+        },
+        |_| {},
+        false,
+    )
+    .unwrap();
+    assert_eq!(r.0, 200);
+    assert_eq!(*calls.borrow(), 2);
+}
+
+#[test]
+fn malformed_id_is_not_not_found() {
+    let fetcher = shop::fetch::Fetcher::new(false);
+    let e = Iherb.item(&fetcher, "not-an-id").unwrap_err();
+    assert!(e.downcast_ref::<FetchError>().is_none());
+    assert!(e.to_string().contains("not an iHerb product id"));
 }

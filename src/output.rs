@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use anstream::println;
 use anstyle::{AnsiColor, Style};
 use shop::{amazon, apple, keepa, product, rakuten, tickets, transit, venue};
@@ -16,7 +18,27 @@ pub const ERROR: Style = Style::new()
     .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Red)));
 
 fn paint(style: Style, text: &str) -> String {
-    format!("{style}{text}{style:#}")
+    format!("{style}{}{style:#}", sanitize_display(text))
+}
+
+fn is_unsafe_display(c: char) -> bool {
+    (c.is_control() && c != '\n' && c != '\t')
+        || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+pub fn sanitize_display(text: &str) -> Cow<'_, str> {
+    if !text.chars().any(is_unsafe_display) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for c in text.chars() {
+        if is_unsafe_display(c) {
+            out.push_str(&format!("\\u{{{:x}}}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    Cow::Owned(out)
 }
 
 fn label(name: &str) -> String {
@@ -64,7 +86,7 @@ pub fn search(results: &[amazon::SearchResult]) {
         println!("{head}");
         println!("    {}", paint(TITLE, &r.title));
         if let Some(b) = &r.bought_past_month {
-            println!("    {b}");
+            println!("    {}", sanitize_display(b));
         }
         println!("    {}", paint(DIM, &r.url));
     }
@@ -74,7 +96,7 @@ pub fn item(item: &amazon::Item) {
     println!("{}", paint(TITLE, &item.title));
     println!("{}", paint(DIM, &item.url));
     if let Some(v) = &item.brand {
-        println!("{}{v}", label("brand"));
+        println!("{}{}", label("brand"), sanitize_display(v));
     }
     if let Some(v) = &item.price {
         println!("{}{}", label("price"), paint(PRICE, v));
@@ -83,10 +105,10 @@ pub fn item(item: &amazon::Item) {
         println!("{}{}", label("list price"), paint(LIST_PRICE, v));
     }
     if let Some(v) = &item.availability {
-        println!("{}{v}", label("availability"));
+        println!("{}{}", label("availability"), sanitize_display(v));
     }
     if let Some(v) = &item.seller {
-        println!("{}{v}", label("seller"));
+        println!("{}{}", label("seller"), sanitize_display(v));
     }
     println!(
         "{}{}",
@@ -102,18 +124,22 @@ pub fn item(item: &amazon::Item) {
         println!("{}{}", label(""), paint(RATING, &h.join("  ")));
     }
     if !item.categories.is_empty() {
-        println!("{}{}", label("category"), item.categories.join(" › "));
+        println!(
+            "{}{}",
+            label("category"),
+            sanitize_display(&item.categories.join(" › "))
+        );
     }
     if !item.features.is_empty() {
         println!("\n{}", paint(TITLE, "features"));
         for f in &item.features {
-            println!("  - {f}");
+            println!("  - {}", sanitize_display(f));
         }
     }
     if !item.details.is_empty() {
         println!("\n{}", paint(TITLE, "details"));
         for (k, v) in &item.details {
-            println!("  {}: {v}", paint(DIM, k));
+            println!("  {}: {}", paint(DIM, k), sanitize_display(v));
         }
     }
     if !item.reviews.is_empty() {
@@ -162,7 +188,7 @@ pub fn reviews(item: &amazon::Item) {
             .flatten()
             .collect();
         println!("{}", paint(DIM, &by.join(" · ")));
-        println!("{}", r.body);
+        println!("{}", sanitize_display(&r.body));
         if let Some(h) = &r.helpful {
             println!("{}", paint(DIM, &format!("({h})")));
         }
@@ -184,9 +210,9 @@ pub fn rakuten_search(res: &rakuten::SearchPage) {
         let mut head = format!(
             "{:>2}. {}  {}  {}",
             i + 1,
-            paint(PRICE, &yen(it.price)),
-            paint(RATING, &format!("★{:.2} ({})", it.rating, it.rating_count)),
-            it.shop
+            price(it.price),
+            rakuten_stars(it),
+            sanitize_display(&it.shop)
         );
         if it.postage_included {
             head.push_str(&format!("  {}", paint(BADGE, "[送料込]")));
@@ -206,13 +232,14 @@ pub fn rakuten_search(res: &rakuten::SearchPage) {
 pub fn rakuten_item(it: &rakuten::Item) {
     println!("{}", paint(TITLE, &it.name));
     println!("{}", paint(DIM, &it.url));
-    println!("{}{}", label("price"), paint(PRICE, &yen(it.price)));
-    println!("{}{} ({})", label("shop"), it.shop, it.shop_code);
+    println!("{}{}", label("price"), price(it.price));
     println!(
-        "{}{}",
-        label("rating"),
-        paint(RATING, &format!("★{:.2} ({})", it.rating, it.rating_count))
+        "{}{} ({})",
+        label("shop"),
+        sanitize_display(&it.shop),
+        sanitize_display(&it.shop_code)
     );
+    println!("{}{}", label("rating"), rakuten_stars(it));
     let stock = if it.in_stock {
         "yes".to_string()
     } else {
@@ -226,11 +253,15 @@ pub fn rakuten_item(it: &rakuten::Item) {
     );
     println!("{}{}x", label("points"), it.point_rate);
     if let Some(c) = &it.catchcopy {
-        println!("\n{c}");
+        println!("\n{}", sanitize_display(c));
     }
     if let Some(c) = &it.caption {
-        println!("\n{c}");
+        println!("\n{}", sanitize_display(c));
     }
+}
+
+fn rakuten_stars(it: &rakuten::Item) -> String {
+    stars(it.rating, Some(it.rating_count).filter(|&c| c > 0))
 }
 
 pub fn products(res: &product::SearchPage) {
@@ -271,9 +302,9 @@ pub fn products(res: &product::SearchPage) {
 pub fn product(p: &product::Product) {
     println!("{}", paint(TITLE, &p.name));
     println!("{}", paint(DIM, &p.url));
-    println!("{}{}", label("id"), p.id);
+    println!("{}{}", label("id"), sanitize_display(&p.id));
     if let Some(v) = &p.brand {
-        println!("{}{v}", label("brand"));
+        println!("{}{}", label("brand"), sanitize_display(v));
     }
     println!("{}{}", label("price"), price(p.price));
     if let Some(lp) = p.list_price.filter(|lp| Some(*lp) != p.price) {
@@ -294,19 +325,27 @@ pub fn product(p: &product::Product) {
         println!("{}{}", label("badges"), paint(BADGE, &p.badges.join(", ")));
     }
     if !p.categories.is_empty() {
-        println!("{}{}", label("category"), p.categories.join(" › "));
+        println!(
+            "{}{}",
+            label("category"),
+            sanitize_display(&p.categories.join(" › "))
+        );
     }
     if !p.variants.is_empty() {
-        println!("{}{}", label("variants"), p.variants.join(", "));
+        println!(
+            "{}{}",
+            label("variants"),
+            sanitize_display(&p.variants.join(", "))
+        );
     }
     if !p.details.is_empty() {
         println!("\n{}", paint(TITLE, "details"));
         for (k, v) in &p.details {
-            println!("  {}: {v}", paint(DIM, k));
+            println!("  {}: {}", paint(DIM, k), sanitize_display(v));
         }
     }
     if let Some(d) = &p.description {
-        println!("\n{d}");
+        println!("\n{}", sanitize_display(d));
     }
 }
 
@@ -335,7 +374,7 @@ pub fn venues(res: &venue::SearchPage) {
         }
         println!("    {name}");
         if let Some(a) = v.access.as_ref().or(v.area.as_ref()) {
-            println!("    {a}");
+            println!("    {}", sanitize_display(a));
         }
         println!("    {}", paint(DIM, &v.url));
     }
@@ -344,9 +383,13 @@ pub fn venues(res: &venue::SearchPage) {
 pub fn venue(v: &venue::Venue) {
     println!("{}", paint(TITLE, &v.name));
     println!("{}", paint(DIM, &v.url));
-    println!("{}{}", label("id"), v.id);
+    println!("{}{}", label("id"), sanitize_display(&v.id));
     if !v.genre.is_empty() {
-        println!("{}{}", label("genre"), v.genre.join(", "));
+        println!(
+            "{}{}",
+            label("genre"),
+            sanitize_display(&v.genre.join(", "))
+        );
     }
     if v.rating.is_some() || v.rating_count.is_some() {
         println!(
@@ -367,6 +410,7 @@ pub fn venue(v: &venue::Venue) {
     ];
     for (name, value) in rows {
         if let Some(value) = value {
+            let value = sanitize_display(value);
             let mut lines = value.lines();
             println!("{}{}", label(name), lines.next().unwrap_or_default());
             for l in lines {
@@ -380,7 +424,7 @@ pub fn venue(v: &venue::Venue) {
     if !v.details.is_empty() {
         println!("\n{}", paint(TITLE, "details"));
         for (k, val) in &v.details {
-            println!("  {}: {val}", paint(DIM, k));
+            println!("  {}: {}", paint(DIM, k), sanitize_display(val));
         }
     }
     if !v.menus.is_empty() {
@@ -391,23 +435,23 @@ pub fn venue(v: &venue::Venue) {
                 (None, Some(t)) => paint(PRICE, t),
                 (None, None) => String::new(),
             };
-            println!("  {p}  {}", m.name);
+            println!("  {p}  {}", sanitize_display(&m.name));
             if let Some(d) = &m.description {
                 println!("    {}", paint(DIM, d));
             }
         }
     }
     if let Some(d) = &v.description {
-        println!("\n{d}");
+        println!("\n{}", sanitize_display(d));
     }
 }
 
 pub fn apple_configuration(c: &apple::Configuration) {
     println!("{}", paint(TITLE, &c.name));
     println!("{}", paint(DIM, &c.url));
-    println!("{}{}", label("model"), c.model);
+    println!("{}{}", label("model"), sanitize_display(&c.model));
     if let Some(p) = &c.part_number {
-        println!("{}{p}", label("part"));
+        println!("{}{}", label("part"), sanitize_display(p));
     }
     println!("{}{}", label("price"), paint(PRICE, &yen(c.price)));
     println!(
@@ -443,7 +487,7 @@ pub fn apple_configuration(c: &apple::Configuration) {
             };
             println!(
                 "{}",
-                format!("  {mark} {}{pad}  {tail}", x.label).trim_end()
+                format!("  {mark} {}{pad}  {tail}", sanitize_display(&x.label)).trim_end()
             );
         }
     }
@@ -473,7 +517,7 @@ pub fn ticket_events(events: &[tickets::Event]) {
         println!("{head}");
         let mut line = format!("    {} → {}", e.start, e.end);
         if let Some(v) = &e.venue {
-            line.push_str(&format!("  {v}"));
+            line.push_str(&format!("  {}", sanitize_display(v)));
         }
         println!("{line}");
         if let Some(g) = e.general_sale {
@@ -507,7 +551,7 @@ pub fn ticket_availability(a: &tickets::Availability) {
     println!("{head}");
     let mut when = format!("{} → {}", e.start, e.end);
     if let Some(v) = &e.venue {
-        when.push_str(&format!("  {v}"));
+        when.push_str(&format!("  {}", sanitize_display(v)));
     }
     println!("{}{when}", label("dates"));
     if let Some(g) = e.general_sale {
@@ -518,13 +562,13 @@ pub fn ticket_availability(a: &tickets::Availability) {
         label("sale open"),
         if a.sale_open { "yes" } else { "no" }
     );
-    println!("{}{}", label("buy"), e.buy_url);
+    println!("{}{}", label("buy"), sanitize_display(&e.buy_url));
     for g in &a.groups {
         let state = g.state.as_deref().unwrap_or("on sale");
         println!(
             "{}{}  {}\n{}{}",
             label("group"),
-            g.name,
+            sanitize_display(&g.name),
             paint(if g.state.is_some() { WARN } else { PRICE }, state),
             label(""),
             paint(DIM, &g.url)
@@ -542,10 +586,10 @@ pub fn ticket_availability(a: &tickets::Availability) {
             "\n{} ({}) {}",
             paint(TITLE, &d.date.to_string()),
             d.weekday,
-            d.label
+            sanitize_display(&d.label)
         );
         if let Some(o) = &d.open {
-            line.push_str(&format!("  open {o}"));
+            line.push_str(&format!("  open {}", sanitize_display(o)));
         }
         line.push_str("  ");
         line.push_str(&if d.available {
@@ -566,7 +610,7 @@ pub fn ticket_availability(a: &tickets::Availability) {
             };
             println!(
                 "  {}{pad}  {:>9}  {}  {}",
-                s.name,
+                sanitize_display(&s.name),
                 price,
                 status(s.status),
                 paint(DIM, &src)
@@ -592,13 +636,17 @@ fn line_style(hex: Option<&str>) -> Style {
 }
 
 fn pad(s: &str, width: usize) -> String {
-    format!("{s}{}", " ".repeat(width.saturating_sub(cols(s))))
+    format!(
+        "{}{}",
+        sanitize_display(s),
+        " ".repeat(width.saturating_sub(cols(s)))
+    )
 }
 
 fn candidates(input: &str, list: &[transit::Candidate]) {
     println!("{} {}", paint(WARN, "ambiguous:"), paint(TITLE, input));
     for c in list {
-        println!("  {}  {}", c.name, paint(DIM, &c.label));
+        println!("  {}  {}", sanitize_display(&c.name), paint(DIM, &c.label));
     }
 }
 
@@ -685,7 +733,12 @@ pub fn transit(res: &transit::Search, ambiguous: &[(&str, &[transit::Candidate])
         for s in &r.steps {
             let arr = arrived.and_then(|a| a.time.as_deref()).unwrap_or("     ");
             let dep = s.from.time.as_deref().unwrap_or("     ");
-            let mut row = format!("  {arr} {dep}  {}", pad(&s.from.station, width));
+            let mut row = format!(
+                "  {} {}  {}",
+                sanitize_display(arr),
+                sanitize_display(dep),
+                pad(&s.from.station, width)
+            );
             let platforms = match (
                 arrived.and_then(|a| a.platform.as_deref()),
                 &s.from.platform,
@@ -696,7 +749,7 @@ pub fn transit(res: &transit::Search, ambiguous: &[(&str, &[transit::Candidate])
                 (None, None) => String::new(),
             };
             if !platforms.is_empty() {
-                row.push_str(&format!("  {platforms}"));
+                row.push_str(&format!("  {}", sanitize_display(&platforms)));
             }
             let mut row = row.trim_end().to_string();
             if let Some(w) = s.wait_minutes {
@@ -711,7 +764,7 @@ pub fn transit(res: &transit::Search, ambiguous: &[(&str, &[transit::Candidate])
                 paint(style, &s.line)
             );
             if let Some(d) = &s.direction {
-                line.push_str(&format!(" {d}"));
+                line.push_str(&format!(" {}", sanitize_display(d)));
             }
             if let Some(c) = &s.color {
                 line.push_str(&format!("  {}", paint(DIM, c)));
@@ -738,11 +791,11 @@ pub fn transit(res: &transit::Search, ambiguous: &[(&str, &[transit::Candidate])
         if let Some(last) = arrived {
             let mut row = format!(
                 "  {}        {}",
-                last.time.as_deref().unwrap_or("     "),
+                sanitize_display(last.time.as_deref().unwrap_or("     ")),
                 pad(&last.station, width)
             );
             if let Some(p) = &last.platform {
-                row.push_str(&format!("  {p}"));
+                row.push_str(&format!("  {}", sanitize_display(p)));
             }
             println!("{}", row.trim_end());
         }
@@ -784,5 +837,62 @@ mod tests {
         let s = super::paint(super::PRICE, "￥1");
         assert!(s.starts_with("\x1b[") && s.ends_with("\x1b[0m"));
         assert_eq!(anstream::adapter::strip_str(&s).to_string(), "￥1");
+    }
+
+    #[test]
+    fn sanitize_escapes_terminal_controls() {
+        use super::sanitize_display as clean;
+        assert_eq!(
+            clean("\x1b]52;c;ZXZpbA==\x07ok"),
+            "\\u{1b}]52;c;ZXZpbA==\\u{7}ok"
+        );
+        assert_eq!(clean("a\u{9b}31mb\u{7f}"), "a\\u{9b}31mb\\u{7f}");
+        assert_eq!(
+            clean("\u{202e}gpj.exe\u{2066}x\u{2069}"),
+            "\\u{202e}gpj.exe\\u{2066}x\\u{2069}"
+        );
+        assert_eq!(
+            clean("line1\n\tline2 イヤホン ★"),
+            "line1\n\tline2 イヤホン ★"
+        );
+        assert!(matches!(clean("plain"), std::borrow::Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn paint_sanitizes_its_text() {
+        let s = super::paint(super::TITLE, "x\x1b[2Jy");
+        assert_eq!(s.matches('\x1b').count(), 2);
+        assert_eq!(anstream::adapter::strip_str(&s).to_string(), "x\\u{1b}[2Jy");
+    }
+
+    #[test]
+    fn rakuten_missing_values_render_as_unknown() {
+        let it = shop::rakuten::Item {
+            item_code: "s:1".into(),
+            name: "n".into(),
+            url: "u".into(),
+            price: None,
+            shop: "s".into(),
+            shop_code: "s".into(),
+            rating: None,
+            rating_count: 0,
+            in_stock: true,
+            postage_included: false,
+            point_rate: 1,
+            catchcopy: None,
+            caption: None,
+            images: vec![],
+        };
+        let plain = |s: String| anstream::adapter::strip_str(&s).to_string();
+        assert_eq!(plain(super::price(it.price)), "no price");
+        assert_eq!(plain(super::rakuten_stars(&it)), "no rating");
+        let rated = shop::rakuten::Item {
+            price: Some(1980),
+            rating: Some(4.3),
+            rating_count: 12,
+            ..it
+        };
+        assert_eq!(plain(super::price(rated.price)), "￥1,980");
+        assert_eq!(plain(super::rakuten_stars(&rated)), "★4.3 (12)");
     }
 }

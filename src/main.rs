@@ -329,7 +329,23 @@ enum SumoCmd {
     },
 }
 
+#[cfg(unix)]
+fn reset_sigpipe() {
+    unsafe extern "C" {
+        fn signal(signum: i32, handler: usize) -> usize;
+    }
+    const SIGPIPE: i32 = 13;
+    const SIG_DFL: usize = 0;
+    unsafe {
+        signal(SIGPIPE, SIG_DFL);
+    }
+}
+
+#[cfg(not(unix))]
+fn reset_sigpipe() {}
+
 fn main() -> ExitCode {
+    reset_sigpipe();
     let cli = Cli::parse();
     let notify =
         !cli.json && !matches!(cli.store, Store::Completions { .. } | Store::Update { .. });
@@ -515,11 +531,7 @@ fn run(cli: Cli) -> Result<()> {
                         ..Default::default()
                     };
                     let res = rakuten::search(&fetcher, &creds, &q)?;
-                    let item = res
-                        .items
-                        .into_iter()
-                        .next()
-                        .with_context(|| format!("no Rakuten item with code {item_code}"))?;
+                    let item = rakuten::first_item(res, &item_code)?;
                     emit(json, &item, || output::rakuten_item(&item))
                 }
             }

@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::fetch::Fetcher;
+use crate::fetch::{FetchError, Fetcher};
 
 pub const ENDPOINT: &str = "https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701";
 
@@ -60,10 +60,10 @@ pub struct Item {
     pub item_code: String,
     pub name: String,
     pub url: String,
-    pub price: u64,
+    pub price: Option<u64>,
     pub shop: String,
     pub shop_code: String,
-    pub rating: f64,
+    pub rating: Option<f64>,
     pub rating_count: u64,
     pub in_stock: bool,
     pub postage_included: bool,
@@ -124,9 +124,19 @@ pub fn search(fetcher: &Fetcher, creds: &Credentials, q: &Query) -> Result<Searc
 }
 
 pub fn parse_response(status: u16, body: &str) -> Result<SearchPage> {
-    let v: Value = serde_json::from_str(body)
-        .map_err(|e| anyhow::anyhow!("Rakuten returned HTTP {status} with a non-JSON body: {e}"))?;
-    if let Some(msg) = error_message(&v) {
+    let v: Option<Value> = serde_json::from_str(body).ok();
+    let msg = v.as_ref().and_then(error_message);
+    if is_rate_limited(status, v.as_ref()) {
+        let why = msg.map(|m| format!(": {m}")).unwrap_or_default();
+        return Err(FetchError::Blocked(format!(
+            "the Rakuten API rate limit (HTTP {status}){why}"
+        ))
+        .into());
+    }
+    let Some(v) = v else {
+        bail!("Rakuten returned HTTP {status} with a non-JSON body");
+    };
+    if let Some(msg) = msg {
         bail!("Rakuten API error (HTTP {status}): {msg}");
     }
     if status >= 400 {
@@ -149,6 +159,24 @@ pub fn parse_response(status: u16, body: &str) -> Result<SearchPage> {
         page_count: u(&v, "pageCount"),
         items,
     })
+}
+
+pub fn first_item(page: SearchPage, item_code: &str) -> Result<Item> {
+    page.items
+        .into_iter()
+        .next()
+        .ok_or_else(|| FetchError::NotFound(format!("Rakuten item {item_code}")).into())
+}
+
+fn is_rate_limited(status: u16, v: Option<&Value>) -> bool {
+    if matches!(status, 429 | 503) {
+        return true;
+    }
+    let Some(v) = v else { return false };
+    let code = |x: Option<&Value>| x.and_then(num) == Some(429.0);
+    v.get("error").and_then(Value::as_str) == Some("too_many_requests")
+        || code(v.get("statusCode"))
+        || code(v.get("errors").and_then(|e| e.get("errorCode")))
 }
 
 fn error_message(v: &Value) -> Option<String> {
@@ -190,10 +218,12 @@ fn parse_item(i: &Value) -> Item {
         item_code: s(i, "itemCode").unwrap_or_default(),
         name: s(i, "itemName").unwrap_or_default(),
         url: s(i, "itemUrl").unwrap_or_default(),
-        price: u(i, "itemPrice"),
+        price: i.get("itemPrice").and_then(num).map(|f| f as u64),
         shop: s(i, "shopName").unwrap_or_default(),
         shop_code: s(i, "shopCode").unwrap_or_default(),
-        rating: i.get("reviewAverage").and_then(num).unwrap_or(0.0),
+        rating: Some(u(i, "reviewCount"))
+            .filter(|&c| c > 0)
+            .and(i.get("reviewAverage").and_then(num)),
         rating_count: u(i, "reviewCount"),
         in_stock: u(i, "availability") == 1,
         postage_included: u(i, "postageFlag") == 0,

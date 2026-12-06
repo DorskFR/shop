@@ -1,10 +1,10 @@
 use shop::{
-    fetch::FetchError,
+    fetch::{FetchError, Fetcher},
     tabelog::{
-        Area, is_challenge, item_url, page_url, parse_id, parse_item, parse_search, parse_suggest,
-        search_url, sort_code, suggest_url,
+        Area, Tabelog, is_challenge, item_url, page_url, parse_id, parse_item, parse_search,
+        parse_suggest, search_url, sort_code, suggest_url,
     },
-    venue::{Query, Sort},
+    venue::{Connector, Query, Sort},
 };
 
 fn fixture(name: &str) -> String {
@@ -336,4 +336,10 @@ fn item_hours_without_day_label() {
     assert_eq!(v.id, "26030764");
     assert_eq!(v.hours.as_deref(), Some("18:00 - 22:00"));
     assert_eq!(v.closed.as_deref(), Some("不定休"));
+}
+
+#[test]
+fn unparseable_item_id_is_bad_input_not_not_found() {
+    let err = Tabelog.item(&Fetcher::new(false), "foo").unwrap_err();
+    assert!(err.downcast_ref::<FetchError>().is_none(), "{err}");
 }

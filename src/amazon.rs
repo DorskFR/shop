@@ -255,12 +255,12 @@ sel!(
     CORE_PRICE,
     "#corePrice_feature_div .a-price:not(.a-text-price) .a-offscreen, \
      #corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen, \
-     #corePrice_desktop .a-price .a-offscreen"
+     #corePrice_desktop .a-price:not([data-a-strike=\"true\"]) .a-offscreen"
 );
 sel!(
     CORE_LIST_PRICE,
     "#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen, \
-     #corePrice_desktop .a-text-price .a-offscreen"
+     #corePrice_desktop .a-price[data-a-strike=\"true\"] .a-offscreen"
 );
 sel!(AVAILABILITY, "#availability > span, #availability");
 sel!(
@@ -588,5 +588,15 @@ mod tests {
             search_url(Market::Jp, "イヤホン 白", 2, Sort::PriceAsc),
             "https://www.amazon.co.jp/s?k=%E3%82%A4%E3%83%A4%E3%83%9B%E3%83%B3+%E7%99%BD&page=2&s=price-asc-rank"
         );
+    }
+
+    #[test]
+    fn core_price_desktop_skips_struck_list_price() {
+        let html = include_str!("../tests/fixtures/jp_item_core_price.html");
+        let i = parse_item(html, Market::Jp, "B0TESTCORE1");
+        assert_eq!(i.price.as_deref(), Some("￥2,464"));
+        assert_eq!(i.price_value, Some(2464.0));
+        assert_eq!(i.list_price.as_deref(), Some("￥3,080"));
+        assert_ne!(i.price, i.list_price);
     }
 }

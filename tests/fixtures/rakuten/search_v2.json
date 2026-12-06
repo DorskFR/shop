@@ -1,0 +1,4 @@
+{"count":3,"page":1,"pageCount":1,"Items":[
+{"itemName":"イヤホン A","itemCode":"shop-a:10001","itemPrice":1980,"itemUrl":"https://item.rakuten.co.jp/shop-a/10001/","shopName":"Shop A","shopCode":"shop-a","reviewAverage":4.25,"reviewCount":120,"availability":1,"postageFlag":0,"pointRate":2,"catchcopy":"","itemCaption":"説明","mediumImageUrls":["https://thumbnail.image.rakuten.co.jp/a.jpg?_ex=128x128"]},
+{"itemName":"イヤホン B","itemCode":"shop-b:2","itemPrice":"3500","reviewAverage":"3.5","reviewCount":7,"availability":0,"postageFlag":1},
+{"itemName":"イヤホン C\u001b]8;;https://evil.example\u0007","itemCode":"shop-c:3","itemPrice":"要問合せ","reviewAverage":0,"reviewCount":0,"availability":1,"postageFlag":0}]}

@@ -25,6 +25,7 @@ impl std::error::Error for FetchError {}
 
 pub struct Response {
     pub status: u16,
+    pub retry_after: Option<String>,
     pub body: String,
 }
 
@@ -163,6 +164,11 @@ impl Fetcher {
     ) -> Result<Response> {
         let mut resp = req.call().with_context(|| format!("GET {url}"))?;
         let status = resp.status().as_u16();
+        let retry_after = resp
+            .headers()
+            .get("retry-after")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
         let body = resp
             .body_mut()
             .with_config()
@@ -172,7 +178,11 @@ impl Fetcher {
         if self.verbose {
             eprintln!("shop: HTTP {status}, {} bytes", body.len());
         }
-        Ok(Response { status, body })
+        Ok(Response {
+            status,
+            retry_after,
+            body,
+        })
     }
 
     pub fn json(&self, url: &str, headers: &[(&str, String)]) -> Result<(u16, String)> {

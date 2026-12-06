@@ -128,7 +128,7 @@ fn parse_search_item(p: &Value) -> Option<Product> {
         price: yen(&base["price"]),
         rating,
         rating_count,
-        in_stock: base["selectable"].as_bool().filter(|s| !s),
+        in_stock: base["selectable"].as_bool(),
         badges,
         variants: variants(p),
         image: text(&p["imageUrl"]),

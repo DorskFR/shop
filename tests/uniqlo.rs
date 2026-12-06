@@ -34,6 +34,7 @@ fn search_items() {
     assert_eq!(a.list_price, None);
     assert_eq!(a.rating, Some(4.6));
     assert_eq!(a.rating_count, Some(56));
+    assert_eq!(a.in_stock, Some(true));
     assert_eq!(
         a.url,
         "https://www.uniqlo.com/jp/ja/products/E486600-000/00"

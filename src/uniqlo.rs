@@ -209,7 +209,7 @@ pub fn parse_search(body: &str, page: u32) -> Result<SearchPage> {
                 list_price,
                 rating,
                 rating_count,
-                in_stock: rep_stock.filter(|s| !s),
+                in_stock: rep_stock,
                 badges: flags(i),
                 variants: variants_summary(i),
                 image: main_image(i),

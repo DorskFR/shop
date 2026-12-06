@@ -37,6 +37,7 @@ fn search_fixture() {
     assert_eq!(first.price, Some(2950));
     assert_eq!(first.rating, Some(4.6));
     assert_eq!(first.rating_count, Some(17));
+    assert_eq!(first.in_stock, Some(true));
     assert_eq!(first.badges, ["毎日安い", "セール"]);
     assert_eq!(first.variants, ["カラー・柄: カーキ", "カラー・柄: ブルー"]);
     assert!(

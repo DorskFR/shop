@@ -148,7 +148,7 @@ fn parse_search_item(p: &Value) -> Option<Product> {
             .flatten(),
         rating: next::rating(&p["reviewInfo"]["avgReviewRank"], count),
         rating_count: count,
-        in_stock: p["typeInfo"]["canOrder"].as_bool().filter(|o| !o),
+        in_stock: p["typeInfo"]["canOrder"].as_bool(),
         badges,
         details,
         categories: p["mainCategoryPath"]
@@ -226,6 +226,18 @@ impl Variant<'_> {
         }
         a["stdShipDays"].as_u64().map(ship_label)
     }
+}
+
+fn yen_label(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::from("￥");
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
@@ -327,9 +339,19 @@ pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
         .filter_map(|e| text(&e["item"]["name"]))
         .collect();
 
+    let mut badges = Vec::new();
     let price = match selected {
         Some(v) => v.price(),
-        None => nodes.iter().filter_map(Variant::price).min(),
+        None => {
+            let prices: Vec<u64> = nodes.iter().filter_map(Variant::price).collect();
+            let (min, max) = (prices.iter().min().copied(), prices.iter().max().copied());
+            if let (Some(lo), Some(hi)) = (min, max)
+                && hi > lo
+            {
+                badges.push(format!("{}～{}", yen_label(lo), yen_label(hi)));
+            }
+            min
+        }
     }
     .or_else(|| ld_field("offers").and_then(|o| yen(&o["price"])));
     let in_stock = match selected {
@@ -374,7 +396,7 @@ pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
         rating,
         rating_count: reviews,
         in_stock,
-        badges: Vec::new(),
+        badges,
         variants,
         categories,
         details,

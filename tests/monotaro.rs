@@ -89,6 +89,7 @@ fn group_page_lists_variants() {
     assert_eq!(p.rating, Some(4.73));
     assert_eq!(p.rating_count, Some(30));
     assert_eq!(p.in_stock, Some(true));
+    assert_eq!(p.badges, ["￥681～￥1,208"]);
     assert_eq!(p.variants.len(), 4);
     assert_eq!(
         detail(&p.details, "02196704"),
@@ -176,4 +177,10 @@ fn urls_and_labels() {
     assert_eq!(ship_label(0), "当日出荷");
     assert_eq!(ship_label(1), "翌日以内出荷");
     assert_eq!(ship_label(4), "4日以内出荷");
+}
+
+#[test]
+fn search_in_stock_is_emitted_when_positive() {
+    let page = parse_search(&fixture("search.html")).unwrap();
+    assert_eq!(page.items[0].in_stock, Some(true));
 }

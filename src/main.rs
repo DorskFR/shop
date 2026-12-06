@@ -150,14 +150,23 @@ enum AmazonCmd {
     #[command(about = "Search products")]
     Search {
         query: Vec<String>,
-        #[arg(long, default_value_t = 1)]
+        #[arg(
+            long,
+            default_value_t = 1,
+            help = "Page of N results: results (page-1)*N+1 to page*N"
+        )]
         page: u32,
         #[arg(long, value_enum, default_value = "relevance")]
         sort: amazon::Sort,
         #[arg(long, help = "Drop sponsored results")]
         no_ads: bool,
-        #[arg(long, short = 'n', help = "Show at most N results")]
-        limit: Option<usize>,
+        #[arg(
+            long,
+            short = 'n',
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Results per page, counting only Amazon's numbered (non-sponsored) results"
+        )]
+        limit: Option<u32>,
     },
     #[command(about = "Product details: price, seller, rating histogram, specs, top reviews")]
     Item {
@@ -220,9 +229,18 @@ enum ShopCmd {
     #[command(about = "Search products")]
     Search {
         query: Vec<String>,
-        #[arg(long, default_value_t = 1)]
+        #[arg(
+            long,
+            default_value_t = 1,
+            help = "Page of N results: results (page-1)*N+1 to page*N"
+        )]
         page: u32,
-        #[arg(long, short = 'n', help = "Show at most N results")]
+        #[arg(
+            long,
+            short = 'n',
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Results per page [default: the site's page size]"
+        )]
         limit: Option<u32>,
         #[arg(long, value_enum, default_value = "relevance")]
         sort: product::Sort,
@@ -269,9 +287,18 @@ enum VenueCmd {
         query: Vec<String>,
         #[arg(long, short, help = "Area, station or prefecture, e.g. 渋谷")]
         area: Option<String>,
-        #[arg(long, default_value_t = 1)]
+        #[arg(
+            long,
+            default_value_t = 1,
+            help = "Page of N results: results (page-1)*N+1 to page*N"
+        )]
         page: u32,
-        #[arg(long, short = 'n', help = "Show at most N results")]
+        #[arg(
+            long,
+            short = 'n',
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Results per page [default: the site's page size]"
+        )]
         limit: Option<u32>,
         #[arg(long, value_enum, default_value = "relevance")]
         sort: venue::Sort,
@@ -388,21 +415,8 @@ fn run(cli: Cli) -> Result<()> {
                     limit,
                 } => {
                     let query = join_query(&query)?;
-                    let html =
-                        fetcher.amazon(&amazon::search_url(market, &query, page, sort), market)?;
-                    let mut results = amazon::parse_search(&html, market);
-                    if no_ads {
-                        results.retain(|r| !r.sponsored);
-                    }
-                    if let Some(n) = limit {
-                        results.truncate(n);
-                    }
-                    if results.is_empty() && !html.contains("s-search-result") {
-                        bail!(
-                            "no search results found on the page (layout changed or empty result)"
-                        );
-                    }
-                    emit(json, &results, || output::search(&results))
+                    let res = amazon::search(&fetcher, market, &query, page, sort, limit, no_ads)?;
+                    emit(json, &res, || output::search(&res.items))
                 }
                 AmazonCmd::Item { asin } => {
                     let item = fetch_item(&fetcher, market, &asin)?;
@@ -555,10 +569,7 @@ fn run_shop(shop: &dyn Connector, cmd: ShopCmd, json: bool, verbose: bool) -> Re
                 limit,
                 sort,
             };
-            let mut res = shop.search(&fetcher, &q)?;
-            if let Some(n) = limit {
-                res.items.truncate(n as usize);
-            }
+            let res = shop.search(&fetcher, &q)?;
             emit(json, &res, || output::products(&res))
         }
         ShopCmd::Item { id } => {
@@ -614,10 +625,7 @@ fn run_venue(site: &dyn venue::Connector, cmd: VenueCmd, json: bool, verbose: bo
                 limit,
                 sort,
             };
-            let mut res = site.search(&fetcher, &q)?;
-            if let Some(n) = limit {
-                res.items.truncate(n as usize);
-            }
+            let res = site.search(&fetcher, &q)?;
             emit(json, &res, || output::venues(&res))
         }
         VenueCmd::Item { id } => {

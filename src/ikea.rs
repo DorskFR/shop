@@ -21,11 +21,10 @@ const AVAILABILITY_CHUNK: usize = 30;
 
 impl Connector for Ikea {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let url = search_url(query)?;
-        let resp = fetcher.get(&url, &[("Accept", "application/json")])?;
+        let (_, skip, take) = page_window(query)?;
+        let resp = fetcher.get(&search_url(query)?, &[("Accept", "application/json")])?;
         check_status("search", resp.status, &resp.body)?;
         let mut page = parse_search(&resp.body)?;
-        let (_, skip, take) = page_window(query);
         page.items = page.items.into_iter().skip(skip).take(take).collect();
         page.page = query.page.max(1);
         if let Ok(stock) = fetch_stock(fetcher, DEFAULT_CLIENT_KEY, &item_nos(&page.items)) {
@@ -88,19 +87,22 @@ fn sort_param(sort: Sort) -> Option<&'static str> {
 
 /// The search API has no offset parameter, so a page is cut out of a larger result.
 /// Returns (size to request, items to skip, items to keep).
-pub fn page_window(query: &Query) -> (u32, usize, usize) {
+pub fn page_window(query: &Query) -> Result<(u32, usize, usize)> {
     let per_page = query.limit.unwrap_or(DEFAULT_PAGE_SIZE).max(1);
     let page = query.page.max(1);
-    let size = per_page.saturating_mul(page).min(MAX_FETCH);
-    (
-        size,
+    let size = u64::from(per_page) * u64::from(page);
+    if size > u64::from(MAX_FETCH) {
+        bail!("IKEA search returns at most {MAX_FETCH} results; use a smaller --page or -n");
+    }
+    Ok((
+        size as u32,
         (per_page as usize) * (page as usize - 1),
         per_page as usize,
-    )
+    ))
 }
 
 pub fn search_url(query: &Query) -> Result<String> {
-    let (size, _, _) = page_window(query);
+    let (size, _, _) = page_window(query)?;
     let size = size.to_string();
     let mut params = vec![
         ("q", query.text),

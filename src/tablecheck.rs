@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher, Response},
+    product::{self, Window},
     venue::{Connector, Menu, Query, SearchPage, Sort, Venue, unsupported_sort},
 };
 
@@ -58,6 +59,7 @@ impl Connector for TableCheck {
         if query.sort != Sort::Relevance {
             return Err(unsupported_sort("TableCheck", query.sort));
         }
+        search_window(query)?;
         let catalog = fetch_api(fetcher, &catalog_url())
             .and_then(|b| serde_json::from_str::<Value>(&b).context("TableCheck: bad catalog"))?;
         let destination = match query.area.map(str::trim).filter(|a| !a.is_empty()) {
@@ -68,15 +70,29 @@ impl Connector for TableCheck {
             None => None,
         };
         let keyword = resolve_keyword(query.text, &catalog);
-        let url = search_url(query, &keyword, destination.as_ref().map(|d| d.id.as_str()))?;
-        let body = fetch_api(fetcher, &url)?;
-        let mut page = parse_search_with(&body, Some(&catalog))?;
-        page.page = query.page.max(1);
-        if matches!(keyword, Keyword::Name(_)) {
-            let skip = (page.page - 1) * page_size(query);
-            page.items.drain(..(skip as usize).min(page.items.len()));
-        }
-        Ok(page)
+        let urls = search_urls(query, &keyword, destination.as_ref().map(|d| d.id.as_str()))?;
+        let mut total = None;
+        let mut get = |url: &str| -> Result<Vec<Venue>> {
+            let page = parse_search_with(&fetch_api(fetcher, url)?, Some(&catalog))?;
+            total = total.or(page.total);
+            Ok(page.items)
+        };
+        let items = match keyword {
+            Keyword::Name(_) => {
+                let n = query.limit.unwrap_or(PAGE_SIZE) as usize;
+                let skip = (query.page.max(1) as usize - 1) * n;
+                get(&urls[0])?.into_iter().skip(skip).take(n).collect()
+            }
+            _ => {
+                let w = search_window(query)?;
+                w.collect(|p| get(&urls[(p - w.first) as usize]))?
+            }
+        };
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Venue> {
@@ -175,48 +191,56 @@ pub fn destination_url(area: &str) -> Result<String> {
     ])
 }
 
-fn page_size(query: &Query) -> u32 {
-    query.limit.unwrap_or(PAGE_SIZE).clamp(1, PAGE_SIZE)
+pub fn search_window(query: &Query) -> Result<Window> {
+    let size = query.limit.map_or(PAGE_SIZE, |n| n.min(PAGE_SIZE));
+    product::window("TableCheck", query.page, query.limit, size)
 }
 
-pub fn search_url(query: &Query, keyword: &Keyword, destination: Option<&str>) -> Result<String> {
+pub fn search_urls(
+    query: &Query,
+    keyword: &Keyword,
+    destination: Option<&str>,
+) -> Result<Vec<String>> {
     if query.sort != Sort::Relevance {
         return Err(unsupported_sort("TableCheck", query.sort));
     }
-    let size = page_size(query);
-    let page = query.page.max(1);
     let destination = destination.unwrap_or("country:jp").to_string();
     if let Keyword::Name(name) = keyword {
-        let hits = page * size;
-        if hits > LOOKUP_MAX_HITS {
+        let hits = u64::from(query.page.max(1)) * u64::from(query.limit.unwrap_or(PAGE_SIZE));
+        if hits > u64::from(LOOKUP_MAX_HITS) {
             bail!(
                 "TableCheck name search returns at most {LOOKUP_MAX_HITS} results; use a smaller --page or -n"
             );
         }
-        return api_url(&[
+        return Ok(vec![api_url(&[
             ("queryProfile", "venue-lookup".into()),
             ("name", name.clone()),
             ("destination", destination),
             ("hits", hits.to_string()),
-        ]);
-    }
-    let offset = (page - 1) * size;
-    if offset > MAX_OFFSET {
-        bail!("TableCheck search stops after {MAX_OFFSET} results");
+        ])?]);
     }
     let cuisine = match keyword {
         Keyword::Cuisines(c) if !c.is_empty() => c.join(" "),
         _ => "any".to_string(),
     };
-    api_url(&[
-        ("queryProfile", "venue-search".into()),
-        ("destination", destination),
-        ("cuisine", cuisine),
-        ("party_size", PARTY_SIZE.into()),
-        ("sort", "recommended".into()),
-        ("hits", size.to_string()),
-        ("offset", offset.to_string()),
-    ])
+    let w = search_window(query)?;
+    w.pages()
+        .map(|p| {
+            let offset = u64::from(p - 1) * u64::from(w.size);
+            if offset > u64::from(MAX_OFFSET) {
+                bail!("TableCheck search stops after {MAX_OFFSET} results");
+            }
+            api_url(&[
+                ("queryProfile", "venue-search".into()),
+                ("destination", destination.clone()),
+                ("cuisine", cuisine.clone()),
+                ("party_size", PARTY_SIZE.into()),
+                ("sort", "recommended".into()),
+                ("hits", w.size.to_string()),
+                ("offset", offset.to_string()),
+            ])
+        })
+        .collect()
 }
 
 fn norm(s: &str) -> String {

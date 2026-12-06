@@ -4,10 +4,12 @@ use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher, Response},
+    product::{self, Window},
     venue::{Connector, Menu, Query, SearchPage, Sort, Venue, unsupported_sort},
 };
 
 const SITE: &str = "https://beauty.hotpepper.jp";
+const PAGE_SIZE: u32 = 20;
 const HEADERS: &[(&str, &str)] = &[
     (
         "Accept",
@@ -20,10 +22,20 @@ pub struct HotPepper;
 
 impl Connector for HotPepper {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let url = search_url(query)?;
-        let resp = fetcher.get(&url, HEADERS)?;
-        check(&resp, &url)?;
-        parse_search(&resp.body)
+        let mut total = None;
+        let items = search_window(query)?.collect(|p| {
+            let url = search_url(query, p)?;
+            let resp = fetcher.get(&url, HEADERS)?;
+            check(&resp, &url)?;
+            let page = parse_search(&resp.body)?;
+            total = total.or(page.total);
+            Ok(page.items)
+        })?;
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Venue> {
@@ -43,7 +55,18 @@ impl Connector for HotPepper {
     }
 }
 
-pub fn search_url(q: &Query) -> Result<String> {
+pub fn search_window(q: &Query) -> Result<Window> {
+    product::window("HotPepper Beauty", q.page, q.limit, PAGE_SIZE)
+}
+
+pub fn search_urls(q: &Query) -> Result<Vec<String>> {
+    search_window(q)?
+        .pages()
+        .map(|p| search_url(q, p))
+        .collect()
+}
+
+pub fn search_url(q: &Query, site_page: u32) -> Result<String> {
     if q.sort != Sort::Relevance {
         return Err(unsupported_sort("HotPepper Beauty", q.sort));
     }
@@ -62,8 +85,8 @@ pub fn search_url(q: &Query) -> Result<String> {
         p.append_pair("freeword", &words.join(" "));
         p.append_pair("searchGender", "ALL");
         p.append_pair("sortType", "popular");
-        if q.page > 1 {
-            p.append_pair("pn", &q.page.to_string());
+        if site_page > 1 {
+            p.append_pair("pn", &site_page.to_string());
         }
     }
     Ok(url.into())

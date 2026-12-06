@@ -4,7 +4,7 @@ use shop::{
     tablecheck::{
         Destination, Keyword, booking_url, destination_url, is_challenge, parse_destination,
         parse_id, parse_item, parse_search, parse_search_with, require_destination,
-        resolve_keyword, search_url,
+        resolve_keyword, search_urls,
     },
     venue::{Query, Sort},
 };
@@ -37,6 +37,16 @@ fn params(url: &str) -> Vec<(String, String)> {
         .query_pairs()
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect()
+}
+
+fn search_url(
+    query: &Query,
+    keyword: &Keyword,
+    destination: Option<&str>,
+) -> anyhow::Result<String> {
+    let urls = search_urls(query, keyword, destination)?;
+    assert_eq!(urls.len(), 1, "{urls:?}");
+    Ok(urls[0].clone())
 }
 
 fn param(url: &str, key: &str) -> Option<String> {
@@ -98,14 +108,39 @@ fn search_url_for_cuisine() {
     assert_eq!(param(&url, "hits").as_deref(), Some("20"));
     assert_eq!(param(&url, "offset").as_deref(), Some("0"));
 
-    let url = search_url(
+    assert!(search_url(&query("", 60, None, Sort::Relevance), &Keyword::Any, None).is_err());
+}
+
+#[test]
+fn limit_over_api_hits_fetches_several_pages() {
+    let windows = |page, limit| {
+        search_urls(
+            &query("", page, limit, Sort::Relevance),
+            &Keyword::Any,
+            None,
+        )
+        .unwrap()
+        .iter()
+        .map(|u| (param(u, "offset").unwrap(), param(u, "hits").unwrap()))
+        .collect::<Vec<_>>()
+    };
+    let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(windows(3, Some(20)), [s("40", "20")]);
+    assert_eq!(windows(3, Some(7)), [s("14", "7")]);
+    assert_eq!(windows(2, Some(30)), [s("20", "20"), s("40", "20")]);
+    assert_eq!(windows(2, Some(40)), [s("40", "20"), s("60", "20")]);
+    assert_eq!(
+        windows(1, Some(80)),
+        [s("0", "20"), s("20", "20"), s("40", "20"), s("60", "20")]
+    );
+    let e = search_urls(
         &query("", 1, Some(500), Sort::Relevance),
         &Keyword::Any,
         None,
     )
-    .unwrap();
-    assert_eq!(param(&url, "hits").as_deref(), Some("20"));
-    assert!(search_url(&query("", 60, None, Sort::Relevance), &Keyword::Any, None).is_err());
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("TableCheck") && e.contains("at most 80"), "{e}");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher},
-    product::{Connector, Product, Query, SearchPage, Sort},
+    product::{self, Connector, Product, Query, SearchPage, Sort, Window},
 };
 
 const API: &str = "https://www.uniqlo.com/jp/api/commerce/v5/ja";
@@ -30,13 +30,22 @@ pub fn sort_param(sort: Sort) -> &'static str {
     }
 }
 
-pub fn search_url(query: &Query) -> Result<String> {
-    let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let offset = query.page.max(1).saturating_sub(1) * limit;
+pub fn search_window(query: &Query) -> Result<Window> {
+    let size = query.limit.map_or(DEFAULT_LIMIT, |n| n.min(MAX_LIMIT));
+    product::window("Uniqlo", query.page, query.limit, size)
+}
+
+pub fn search_urls(query: &Query) -> Result<Vec<String>> {
+    let w = search_window(query)?;
+    w.pages().map(|p| search_url(query, p, w.size)).collect()
+}
+
+pub fn search_url(query: &Query, site_page: u32, size: u32) -> Result<String> {
+    let offset = u64::from(site_page.max(1) - 1) * u64::from(size);
     let mut url = url::Url::parse(&format!("{API}/products")).context("building URL")?;
     url.query_pairs_mut()
         .append_pair("q", query.text)
-        .append_pair("limit", &limit.to_string())
+        .append_pair("limit", &size.to_string())
         .append_pair("offset", &offset.to_string())
         .append_pair("sort", sort_param(query.sort))
         .append_pair("httpFailure", "true");
@@ -393,8 +402,18 @@ fn get_json(fetcher: &Fetcher, url: &str) -> Result<String> {
 
 impl Connector for Uniqlo {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let body = get_json(fetcher, &search_url(query)?)?;
-        parse_search(&body, query.page.max(1))
+        let w = search_window(query)?;
+        let mut total = None;
+        let items = w.collect(|p| {
+            let page = parse_search(&get_json(fetcher, &search_url(query, p, w.size)?)?, p)?;
+            total = total.or(page.total);
+            Ok(page.items)
+        })?;
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Product> {

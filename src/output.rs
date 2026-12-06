@@ -2,7 +2,11 @@ use std::borrow::Cow;
 
 use anstream::println;
 use anstyle::{AnsiColor, Style};
-use shop::{amazon, apple, keepa, product, rakuten, tickets, transit, venue};
+use shop::{
+    amazon, apple, keepa,
+    product::{self, yen},
+    rakuten, tickets, transit, venue,
+};
 
 const PRICE: Style = Style::new()
     .bold()
@@ -803,27 +807,8 @@ pub fn transit(res: &transit::Search, ambiguous: &[(&str, &[transit::Candidate])
     }
 }
 
-pub fn yen(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::from("￥");
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn yen() {
-        assert_eq!(super::yen(4980), "￥4,980");
-        assert_eq!(super::yen(1234567), "￥1,234,567");
-        assert_eq!(super::yen(980), "￥980");
-    }
-
     #[test]
     fn line_colour_is_truecolour() {
         let s = super::paint(super::line_style(Some("#dc3255")), "JR");

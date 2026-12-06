@@ -1,6 +1,6 @@
 use shop::{
     fetch::FetchError,
-    monotaro::{Id, parse_id, parse_item, parse_search, search_url, ship_label},
+    monotaro::{Id, parse_id, parse_item, parse_search, search_url, search_urls, ship_label},
     product::{Query, Sort},
 };
 
@@ -154,26 +154,53 @@ fn ids() {
 }
 
 #[test]
+fn limit_is_the_page_size() {
+    let urls = |page, limit| {
+        search_urls(&Query {
+            limit,
+            ..query("x", page, Sort::Relevance)
+        })
+    };
+    let base = "https://www.monotaro.com/s/?q=x";
+    assert_eq!(urls(2, None).unwrap(), [format!("{base}&page=2")]);
+    assert_eq!(urls(2, Some(10)).unwrap(), [base.to_string()]);
+    assert_eq!(
+        urls(3, Some(15)).unwrap(),
+        [base.to_string(), format!("{base}&page=2")]
+    );
+    assert_eq!(
+        urls(2, Some(100)).unwrap(),
+        [
+            format!("{base}&page=3"),
+            format!("{base}&page=4"),
+            format!("{base}&page=5")
+        ]
+    );
+    let e = urls(1, Some(161)).unwrap_err().to_string();
+    assert!(e.contains("Monotaro") && e.contains("at most 160"), "{e}");
+}
+
+#[test]
 fn urls_and_labels() {
     assert_eq!(
-        search_url(&query("ドライバー", 1, Sort::Relevance)).unwrap(),
+        search_url(&query("ドライバー", 1, Sort::Relevance), 1).unwrap(),
         "https://www.monotaro.com/s/?q=%E3%83%89%E3%83%A9%E3%82%A4%E3%83%90%E3%83%BC"
     );
     assert_eq!(
-        search_url(&query("x", 2, Sort::PriceDesc)).unwrap(),
+        search_url(&query("x", 2, Sort::PriceDesc), 2).unwrap(),
         "https://www.monotaro.com/s/?q=x&sort=-price&page=2"
     );
     assert!(
-        search_url(&query("x", 1, Sort::PriceAsc))
+        search_url(&query("x", 1, Sort::PriceAsc), 1)
             .unwrap()
             .ends_with("sort=price")
     );
     assert!(
-        search_url(&query("x", 1, Sort::Reviews))
+        search_url(&query("x", 1, Sort::Reviews), 1)
             .unwrap()
             .ends_with("sort=review_count")
     );
-    assert!(search_url(&query("x", 1, Sort::Newest)).is_err());
+    assert!(search_url(&query("x", 1, Sort::Newest), 1).is_err());
     assert_eq!(ship_label(0), "当日出荷");
     assert_eq!(ship_label(1), "翌日以内出荷");
     assert_eq!(ship_label(4), "4日以内出荷");

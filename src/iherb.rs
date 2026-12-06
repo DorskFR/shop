@@ -6,10 +6,11 @@ use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher},
-    product::{Connector, Product, Query, SearchPage, Sort},
+    product::{self, Connector, Product, Query, SearchPage, Sort, Window},
 };
 
 const SITE: &str = "https://jp.iherb.com";
+const PAGE_SIZE: u32 = 48;
 const CATALOG: &str = "https://catalog.app.iherb.com";
 const IMAGE: &str = "https://cloudinary.images-iherb.com/image/upload/f_auto,q_auto:eco/images";
 const COOKIE: &str = "ih-preference=country=JP&currency=JPY&language=ja-JP";
@@ -20,7 +21,18 @@ const MAX_RETRY_AFTER_SECS: u64 = 10;
 
 pub struct Iherb;
 
-pub fn search_url(q: &Query) -> Result<String> {
+pub fn search_window(q: &Query) -> Result<Window> {
+    product::window("iHerb", q.page, q.limit, PAGE_SIZE)
+}
+
+pub fn search_urls(q: &Query) -> Result<Vec<String>> {
+    search_window(q)?
+        .pages()
+        .map(|p| search_url(q, p))
+        .collect()
+}
+
+pub fn search_url(q: &Query, site_page: u32) -> Result<String> {
     let sr = match q.sort {
         Sort::Relevance => "0",
         Sort::PriceAsc => "4",
@@ -33,8 +45,8 @@ pub fn search_url(q: &Query) -> Result<String> {
         let mut p = url.query_pairs_mut();
         p.append_pair("kw", q.text);
         p.append_pair("sr", sr);
-        if q.page > 1 {
-            p.append_pair("p", &q.page.to_string());
+        if site_page > 1 {
+            p.append_pair("p", &site_page.to_string());
         }
     }
     Ok(url.into())
@@ -444,12 +456,21 @@ impl Iherb {
 
 impl Connector for Iherb {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let url = search_url(query)?;
-        let (status, body) = self.get_ok(fetcher, &url, "text/html")?;
-        if status >= 400 {
-            bail!("iHerb search returned HTTP {status}");
-        }
-        Ok(parse_search(&body, query.page.max(1)))
+        let mut total = None;
+        let items = search_window(query)?.collect(|p| {
+            let (status, body) = self.get_ok(fetcher, &search_url(query, p)?, "text/html")?;
+            if status >= 400 {
+                bail!("iHerb search returned HTTP {status}");
+            }
+            let page = parse_search(&body, p);
+            total = total.or(page.total);
+            Ok(page.items)
+        })?;
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Product> {

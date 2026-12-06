@@ -4,12 +4,13 @@ use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher},
-    product::{Connector, Product, Query, SearchPage, Sort},
+    product::{self, Connector, Product, Query, SearchPage, Sort, Window},
 };
 
 const API: &str = "https://www.nitori-net.jp/occ/v2/nitorinet/nitori/products";
 const SITE: &str = "https://www.nitori-net.jp/ec/product/";
 const DEFAULT_PAGE_SIZE: u32 = 24;
+const MAX_PAGE_SIZE: u32 = 60;
 const ATTEMPTS: usize = 2;
 
 pub struct Nitori;
@@ -24,25 +25,29 @@ pub fn sort_param(sort: Sort) -> &'static str {
     }
 }
 
-pub fn search_url(query: &Query) -> Result<String> {
-    let sort = sort_param(query.sort);
+pub fn search_window(query: &Query) -> Result<Window> {
+    let size = query
+        .limit
+        .map_or(DEFAULT_PAGE_SIZE, |n| n.min(MAX_PAGE_SIZE));
+    product::window("Nitori", query.page, query.limit, size)
+}
+
+pub fn search_urls(query: &Query) -> Result<Vec<String>> {
+    let w = search_window(query)?;
+    w.pages().map(|p| search_url(query, p, w.size)).collect()
+}
+
+pub fn search_url(query: &Query, site_page: u32, size: u32) -> Result<String> {
     let text = query.text.replace(':', " ");
     let mut url = url::Url::parse(&format!("{API}/search"))?;
     url.query_pairs_mut()
         .append_pair("query", text.trim())
-        .append_pair("sort", sort)
+        .append_pair("sort", sort_param(query.sort))
         .append_pair(
             "currentPage",
-            &query.page.max(1).saturating_sub(1).to_string(),
+            &site_page.max(1).saturating_sub(1).to_string(),
         )
-        .append_pair(
-            "pageSize",
-            &query
-                .limit
-                .unwrap_or(DEFAULT_PAGE_SIZE)
-                .clamp(1, 60)
-                .to_string(),
-        )
+        .append_pair("pageSize", &size.to_string())
         .append_pair("lang", "ja")
         .append_pair("curr", "JPY");
     Ok(url.into())
@@ -167,22 +172,10 @@ fn parse_search_item(p: &Value) -> Option<Product> {
     })
 }
 
-fn format_yen(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::from("￥");
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 fn price_range_badge(range: &Value) -> Option<String> {
     let min = yen(&range["minPrice"]["value"])?;
     let max = yen(&range["maxPrice"]["value"])?;
-    (max > min).then(|| format!("{}～{}", format_yen(min), format_yen(max)))
+    (max > min).then(|| format!("{}～{}", product::yen(min), product::yen(max)))
 }
 
 fn api_error(v: &Value) -> Option<String> {
@@ -364,10 +357,18 @@ fn fetch_json(fetcher: &Fetcher, url: &str) -> Result<String> {
 
 impl Connector for Nitori {
     fn search(&self, fetcher: &Fetcher, query: &Query) -> Result<SearchPage> {
-        let body = fetch_json(fetcher, &search_url(query)?)?;
-        let mut page = parse_search(&body)?;
-        page.page = query.page.max(1);
-        Ok(page)
+        let w = search_window(query)?;
+        let mut total = None;
+        let items = w.collect(|p| {
+            let page = parse_search(&fetch_json(fetcher, &search_url(query, p, w.size)?)?)?;
+            total = total.or(page.total);
+            Ok(page.items)
+        })?;
+        Ok(SearchPage {
+            total,
+            page: query.page.max(1),
+            items,
+        })
     }
 
     fn item(&self, fetcher: &Fetcher, id_or_url: &str) -> Result<Product> {

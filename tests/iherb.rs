@@ -4,7 +4,7 @@ use shop::{
     fetch::FetchError,
     iherb::{
         Attempt, Iherb, get_with_retry, html_to_text, is_challenge, parse_id, parse_item,
-        parse_retry_after, parse_search, retry_delay, search_url,
+        parse_retry_after, parse_search, retry_delay, search_url, search_urls,
     },
     product::{Connector, Query, Sort},
 };
@@ -81,8 +81,37 @@ fn search_empty_and_challenge() {
 }
 
 #[test]
+fn limit_is_the_page_size() {
+    let urls = |page, limit| {
+        search_urls(&Query {
+            limit,
+            ..query("zinc", page, Sort::Relevance)
+        })
+    };
+    let base = "https://jp.iherb.com/search?kw=zinc&sr=0";
+    assert_eq!(urls(2, None).unwrap(), [format!("{base}&p=2")]);
+    assert_eq!(urls(1, Some(10)).unwrap(), [base.to_string()]);
+    assert_eq!(urls(2, Some(10)).unwrap(), [base.to_string()]);
+    assert_eq!(
+        urls(5, Some(10)).unwrap(),
+        [base.to_string(), format!("{base}&p=2")]
+    );
+    assert_eq!(urls(6, Some(10)).unwrap(), [format!("{base}&p=2")]);
+    assert_eq!(
+        urls(1, Some(100)).unwrap(),
+        [
+            base.to_string(),
+            format!("{base}&p=2"),
+            format!("{base}&p=3")
+        ]
+    );
+    let e = urls(1, Some(193)).unwrap_err().to_string();
+    assert!(e.contains("iHerb") && e.contains("at most 192"), "{e}");
+}
+
+#[test]
 fn sort_mapping() {
-    let u = search_url(&query("ビタミンD", 1, Sort::Relevance)).unwrap();
+    let u = search_url(&query("ビタミンD", 1, Sort::Relevance), 1).unwrap();
     assert_eq!(
         u,
         "https://jp.iherb.com/search?kw=%E3%83%93%E3%82%BF%E3%83%9F%E3%83%B3D&sr=0"
@@ -93,10 +122,14 @@ fn sort_mapping() {
         (Sort::Reviews, "sr=12"),
         (Sort::Newest, "sr=10"),
     ] {
-        assert!(search_url(&query("zinc", 1, sort)).unwrap().ends_with(sr));
+        assert!(
+            search_url(&query("zinc", 1, sort), 1)
+                .unwrap()
+                .ends_with(sr)
+        );
     }
     assert_eq!(
-        search_url(&query("zinc", 3, Sort::PriceAsc)).unwrap(),
+        search_url(&query("zinc", 3, Sort::PriceAsc), 3).unwrap(),
         "https://jp.iherb.com/search?kw=zinc&sr=4&p=3"
     );
 }

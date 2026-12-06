@@ -1,7 +1,7 @@
 use shop::{
     fetch::FetchError,
     product::{Query, Sort},
-    uniqlo::{parse_id, parse_item, parse_search, search_url},
+    uniqlo::{parse_id, parse_item, parse_search, search_urls, search_window},
 };
 
 fn fixture(name: &str) -> String {
@@ -65,7 +65,9 @@ fn search_empty() {
 
 #[test]
 fn search_url_params() {
-    let u = url::Url::parse(&search_url(&query(Sort::PriceAsc, 3, Some(20))).unwrap()).unwrap();
+    let urls = search_urls(&query(Sort::PriceAsc, 3, Some(20))).unwrap();
+    assert_eq!(urls.len(), 1);
+    let u = url::Url::parse(&urls[0]).unwrap();
     assert_eq!(u.path(), "/jp/api/commerce/v5/ja/products");
     let p: std::collections::HashMap<_, _> = u.query_pairs().into_owned().collect();
     assert_eq!(p["q"], "シャツ");
@@ -74,10 +76,41 @@ fn search_url_params() {
     assert_eq!(p["sort"], "2");
 }
 
+fn windows(page: u32, limit: Option<u32>) -> Vec<(String, String)> {
+    search_urls(&query(Sort::Relevance, page, limit))
+        .unwrap()
+        .iter()
+        .map(|u| {
+            let p: std::collections::HashMap<_, _> = url::Url::parse(u)
+                .unwrap()
+                .query_pairs()
+                .into_owned()
+                .collect();
+            (p["offset"].clone(), p["limit"].clone())
+        })
+        .collect()
+}
+
+#[test]
+fn limit_is_the_page_size() {
+    let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(windows(1, None), [s("0", "36")]);
+    assert_eq!(windows(2, None), [s("36", "36")]);
+    assert_eq!(windows(2, Some(10)), [s("10", "10")]);
+    assert_eq!(windows(2, Some(100)), [s("100", "100")]);
+    assert_eq!(windows(2, Some(150)), [s("100", "100"), s("200", "100")]);
+    let w = search_window(&query(Sort::Relevance, 2, Some(150))).unwrap();
+    assert_eq!((w.skip, w.take), (50, 150));
+    let e = search_urls(&query(Sort::Relevance, 1, Some(401)))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("Uniqlo") && e.contains("at most 400"), "{e}");
+}
+
 #[test]
 fn sort_mapping() {
     let sort = |s| {
-        let u = url::Url::parse(&search_url(&query(s, 1, None)).unwrap()).unwrap();
+        let u = url::Url::parse(&search_urls(&query(s, 1, None)).unwrap()[0]).unwrap();
         u.query_pairs()
             .find(|(k, _)| k == "sort")
             .unwrap()

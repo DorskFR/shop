@@ -2,7 +2,7 @@ use shop::{
     fetch::{FetchError, Fetcher},
     tabelog::{
         Area, Tabelog, is_challenge, item_url, page_url, parse_id, parse_item, parse_search,
-        parse_suggest, search_url, sort_code, suggest_url,
+        parse_suggest, search_url, search_window, sort_code, suggest_url, window_urls,
     },
     venue::{Connector, Query, Sort},
 };
@@ -79,6 +79,47 @@ fn paging_follows_resolved_area_path() {
         )
     );
     assert_eq!(page_url(&fixture("search_empty.html"), 2), None);
+}
+
+#[test]
+fn limit_pages_through_resolved_area_path() {
+    let body = fixture("search.html");
+    let first = "https://tabelog.com/rst/rstsearch?sk=x";
+    let paged = |p: u32| {
+        format!(
+            "https://tabelog.com/tokyo/A1303/A130301/R4698/rstLst/ramen/{p}/?SrtT=rt&sk=%E3%83%A9%E3%83%BC%E3%83%A1%E3%83%B3&Srt=D"
+        )
+    };
+    let urls = |page, limit| {
+        let w = search_window(&Query {
+            page,
+            limit,
+            ..query("x", Sort::Relevance)
+        })
+        .unwrap();
+        window_urls(&w, first, &body)
+    };
+    assert_eq!(urls(1, None), [first]);
+    assert_eq!(urls(3, None), [paged(3)]);
+    assert_eq!(urls(2, Some(10)), [first]);
+    assert_eq!(urls(2, Some(15)), [first.to_string(), paged(2)]);
+    assert_eq!(urls(2, Some(40)), [paged(3), paged(4)]);
+    let empty = fixture("search_empty.html");
+    let w = search_window(&query("x", Sort::Relevance)).unwrap();
+    assert_eq!(window_urls(&w, first, &empty), [first]);
+    let w = search_window(&Query {
+        page: 2,
+        ..query("x", Sort::Relevance)
+    })
+    .unwrap();
+    assert!(window_urls(&w, first, &empty).is_empty());
+    let e = search_window(&Query {
+        limit: Some(81),
+        ..query("x", Sort::Relevance)
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("Tabelog") && e.contains("at most 80"), "{e}");
 }
 
 #[test]

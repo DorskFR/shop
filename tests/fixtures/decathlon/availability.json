@@ -1,0 +1,172 @@
+[
+ {
+  "sku_type": "QUANTITATIVE",
+  "sku_id": "0c4a4fb4-06ce-43bf-9840-463a6af9877a",
+  "availabilities": [
+   {
+    "origin_id": "dkt-fulfiller-jp",
+    "fulfiller_id": "dkt-fulfiller-jp",
+    "fulfillment_types": [
+     "USER_DELIVERY"
+    ],
+    "options": [
+     {
+      "option_id": "5189947",
+      "seller_id": "fa4cb65b-813e-4031-845f-3058e556f8bf",
+      "quantity_type": "LIMITED",
+      "quantity": 1,
+      "prices": [
+       {
+        "price_id": "5189947"
+       }
+      ],
+      "condition": "NEW",
+      "zone_ids": [
+       "25dd3594-4a4d-452a-96ed-a221c9df8b5d"
+      ],
+      "zone_store_pickups": [],
+      "discontinued": false,
+      "offer_type": "SALE"
+     }
+    ]
+   }
+  ],
+  "next_availabilities": []
+ },
+ {
+  "sku_type": "QUANTITATIVE",
+  "sku_id": "1a9206b3-5de6-4393-b3ec-fe286bd03265",
+  "availabilities": [
+   {
+    "origin_id": "dkt-fulfiller-jp",
+    "fulfiller_id": "dkt-fulfiller-jp",
+    "fulfillment_types": [
+     "USER_DELIVERY"
+    ],
+    "options": [
+     {
+      "option_id": "5189943",
+      "seller_id": "fa4cb65b-813e-4031-845f-3058e556f8bf",
+      "quantity_type": "LIMITED",
+      "quantity": 4,
+      "prices": [
+       {
+        "price_id": "5189943"
+       }
+      ],
+      "condition": "NEW",
+      "zone_ids": [
+       "25dd3594-4a4d-452a-96ed-a221c9df8b5d"
+      ],
+      "zone_store_pickups": [],
+      "discontinued": false,
+      "offer_type": "SALE"
+     }
+    ]
+   }
+  ],
+  "next_availabilities": []
+ },
+ {
+  "sku_type": "QUANTITATIVE",
+  "sku_id": "50b5473f-64f2-40bf-8dcb-534ba0d15780",
+  "availabilities": [
+   {
+    "origin_id": "dkt-fulfiller-jp",
+    "fulfiller_id": "dkt-fulfiller-jp",
+    "fulfillment_types": [
+     "USER_DELIVERY"
+    ],
+    "options": [
+     {
+      "option_id": "5189938",
+      "seller_id": "fa4cb65b-813e-4031-845f-3058e556f8bf",
+      "quantity_type": "LIMITED",
+      "quantity": 11,
+      "prices": [
+       {
+        "price_id": "5189938"
+       }
+      ],
+      "condition": "NEW",
+      "zone_ids": [
+       "25dd3594-4a4d-452a-96ed-a221c9df8b5d"
+      ],
+      "zone_store_pickups": [],
+      "discontinued": false,
+      "offer_type": "SALE"
+     }
+    ]
+   }
+  ],
+  "next_availabilities": []
+ },
+ {
+  "sku_type": "QUANTITATIVE",
+  "sku_id": "d65034b6-8bc6-4144-99a6-69029b133637",
+  "availabilities": [
+   {
+    "origin_id": "dkt-fulfiller-jp",
+    "fulfiller_id": "dkt-fulfiller-jp",
+    "fulfillment_types": [
+     "USER_DELIVERY"
+    ],
+    "options": [
+     {
+      "option_id": "5189941",
+      "seller_id": "fa4cb65b-813e-4031-845f-3058e556f8bf",
+      "quantity_type": "LIMITED",
+      "quantity": 9,
+      "prices": [
+       {
+        "price_id": "5189941"
+       }
+      ],
+      "condition": "NEW",
+      "zone_ids": [
+       "25dd3594-4a4d-452a-96ed-a221c9df8b5d"
+      ],
+      "zone_store_pickups": [],
+      "discontinued": false,
+      "offer_type": "SALE"
+     }
+    ]
+   }
+  ],
+  "next_availabilities": []
+ },
+ {
+  "sku_type": "QUANTITATIVE",
+  "sku_id": "9067b4e6-75b3-41fa-981b-26e82c394605",
+  "availabilities": [
+   {
+    "origin_id": "dkt-fulfiller-jp",
+    "fulfiller_id": "dkt-fulfiller-jp",
+    "fulfillment_types": [
+     "USER_DELIVERY"
+    ],
+    "options": [
+     {
+      "option_id": "5189936",
+      "seller_id": "fa4cb65b-813e-4031-845f-3058e556f8bf",
+      "quantity_type": "LIMITED",
+      "quantity": 8,
+      "prices": [
+       {
+        "price_id": "5189936"
+       }
+      ],
+      "condition": "NEW",
+      "zone_ids": [
+       "25dd3594-4a4d-452a-96ed-a221c9df8b5d"
+      ],
+      "zone_store_pickups": [],
+      "discontinued": false,
+      "offer_type": "SALE"
+     }
+    ]
+   }
+  ],
+  "next_availabilities": []
+ }
+]

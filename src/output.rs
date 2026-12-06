@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use anstream::println;
 use anstyle::{AnsiColor, Style};
 use shop::{
-    amazon, apple, keepa,
+    amazon, apple, decathlon, keepa,
     product::{self, yen},
     rakuten, tickets, transit, venue,
 };
@@ -301,6 +301,19 @@ pub fn products(res: &product::SearchPage) {
         }
         println!("    {}", paint(DIM, &p.url));
     }
+}
+
+pub fn decathlon_category(c: &decathlon::CategoryPage) {
+    println!("{}", paint(TITLE, &c.name));
+    println!("{}", paint(DIM, &c.url));
+    for s in &c.subcategories {
+        let count = s.count.map(|n| format!("  {n}")).unwrap_or_default();
+        println!("  {}{}", sanitize_display(&s.path), paint(DIM, &count));
+    }
+    if !c.subcategories.is_empty() {
+        println!();
+    }
+    products(&c.results);
 }
 
 pub fn product(p: &product::Product) {

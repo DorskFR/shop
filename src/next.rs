@@ -34,6 +34,13 @@ pub fn values<'a>(text: &'a str, key: &str) -> impl Iterator<Item = Value> + 'a 
     })
 }
 
+pub fn next_data(html: &str) -> Option<Value> {
+    let doc = Html::parse_document(html);
+    let sel = Selector::parse("script#__NEXT_DATA__").expect("static selector");
+    let script = doc.select(&sel).next()?;
+    serde_json::from_str(&script.text().collect::<String>()).ok()
+}
+
 pub fn ld_json(html: &str) -> Vec<Value> {
     let doc = Html::parse_document(html);
     let sel = Selector::parse("script[type=\"application/ld+json\"]").expect("static selector");

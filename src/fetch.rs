@@ -158,12 +158,28 @@ impl Fetcher {
         })
     }
 
+    pub fn post(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<Response> {
+        if self.verbose {
+            eprintln!("shop: POST {url}");
+        }
+        let mut req = self.agent.post(url).header("User-Agent", USER_AGENT);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let resp = req.send(body).with_context(|| format!("POST {url}"))?;
+        self.read(url, resp)
+    }
+
     fn send(
         &self,
         url: &str,
         req: ureq::RequestBuilder<ureq::typestate::WithoutBody>,
     ) -> Result<Response> {
-        let mut resp = req.call().with_context(|| format!("GET {url}"))?;
+        let resp = req.call().with_context(|| format!("GET {url}"))?;
+        self.read(url, resp)
+    }
+
+    fn read(&self, url: &str, mut resp: ureq::http::Response<ureq::Body>) -> Result<Response> {
         let status = resp.status().as_u16();
         let retry_after = resp
             .headers()

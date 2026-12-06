@@ -10,8 +10,9 @@
 | `shop amazon price <asin\|url>` | Writes Keepa's price history chart (Amazon and new offers) as a PNG; prints the path and the Keepa product page. JSON: asin, market, range, path, chart URL, Keepa URL |
 | `shop rakuten search <query>` | Total count, page, page count, items: code, name, URL, price, shop, rating, rating count, stock, postage included, point rate, catch copy, caption, images |
 | `shop rakuten item <shop:itemid>` | One item, same fields |
-| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro> search <query>` | Total count, page, items: id, name, URL, brand, price, list price, rating, rating count, stock, badges, variants, image |
-| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro> item <id\|url>` | Same fields plus categories, specification rows (`details`) and description. Cainz adds delivery and pickup stock rows; Monotaro adds order code, part number and ship lead time, or one row per variant for a product group |
+| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro\|decathlon> search <query>` | Total count, page, items: id, name, URL, brand, price, list price, rating, rating count, stock, badges, variants, image |
+| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro\|decathlon> item <id\|url>` | Same fields plus categories, specification rows (`details`) and description. Cainz adds delivery and pickup stock rows; Monotaro adds order code, part number and ship lead time, or one row per variant for a product group; Decathlon lists each size with `(sold out)` or `(N left)` when 3 or fewer remain, and the other colours with their ids |
+| `shop decathlon category <path\|url>` | Category id, name, URL, subcategories (name, path to pass back, product count), then the search fields for its products |
 | `shop apple models <family>` | Models of a Mac family, cheapest first, colors merged: model id, name, base price (tax included), colors, part numbers of the stock configurations |
 | `shop apple configure <family\|model\|url> [value...]` | Total price for a configuration, its min and max for the chosen chip, and every option group (chip, memory, storage, display, power adapter, keyboard, pro apps) with each choice's price delta and resulting total. Values pick options, e.g. `14inch m5pro 48gb 1tb`, or `dimension=value` such as `memory=32gb`; omitted options keep the model's defaults |
 | `shop apple refurb [family]` | Apple Certified Refurbished (整備済製品): part number, name, URL, price, model, size, year, color, memory, storage, image. Family `mac` (default), `ipad`, `iphone` or a family such as `macbook-pro` |
@@ -30,7 +31,7 @@
 | `--json` | all | JSON on stdout instead of text |
 | `-v`, `--verbose` | all | Requests and HTTP status on stderr |
 | `-m`, `--market jp\|com` | amazon | Marketplace, default `jp`. A product URL selects its own marketplace |
-| `--page P` | search | Page of N results (N from `-n`): results (P-1)×N+1 to P×N of the site's list. See [Paging](#paging) |
+| `--page P` | search, decathlon category | Page of N results (N from `-n`): results (P-1)×N+1 to P×N of the site's list. See [Paging](#paging) |
 | `--sort` | amazon search | `relevance`, `price-asc`, `price-desc`, `reviews`, `newest` |
 | `--no-ads` | amazon search | Drop sponsored results (with `-n` they are already left out) |
 | `--range N` | amazon price | Days of history, default 365 |
@@ -42,6 +43,7 @@
 | `--min-price`, `--max-price` | rakuten search | Price range in yen |
 | `--sort` | iherb, ikea, nitori, uniqlo search | `relevance`, `price-asc`, `price-desc`, `reviews`, `newest` |
 | `--sort` | cainz search | `relevance`, `price-asc`, `price-desc` |
+| `--sort` | decathlon search, category | `relevance`, `price-asc`, `price-desc`, `reviews` (rating), `newest` |
 | `--sort` | monotaro search | `relevance`, `price-asc`, `price-desc`, `reviews` (review count) |
 | `-a`, `--area` | hotpepper, tabelog, tablecheck search | Area, station or prefecture, e.g. `渋谷` |
 | `--sort` | hotpepper, tabelog, tablecheck search | `relevance`, `rating`, `reviews`, `newest`; each site supports a subset |
@@ -70,6 +72,7 @@
 | `uniqlo` | 36; one request up to 100 | 400 |
 | `cainz` | 40 or 80 | 320 |
 | `monotaro` | 40 | 160 |
+| `decathlon` | 20; one request up to 100 | 400 |
 | `hotpepper` | 20 | 80 |
 | `tabelog` | 20 | 80 |
 | `tablecheck` | 20 | 80; a name search returns at most 20 in total (P×N at most 20) |
@@ -115,10 +118,11 @@ Endpoint `https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701`
 | `cainz` | `cainz.com/search/?q=` page, Next.js server payload, 40 per page, or 80 (`displaySize=80`) when that takes fewer requests | `cainz.com/g/<jan>.html` server payload and JSON-LD, stock from the page | `4549509677048`, product URL |
 | `monotaro` | `monotaro.com/s/?q=` page, Next.js server payload, 40 product groups per page; no match is HTTP 404 | `monotaro.com/g/<group>/` or `/p/<4>/<4>/` server payload and JSON-LD | group `00005028`, order code `02196704`, group or item URL |
 | `uniqlo` | `uniqlo.com/jp/api/commerce/v5/ja/products` JSON, `limit`/`offset`, up to 100 per request | `.../products/<id>/price-groups/<pg>/details` and `/l2s` stock JSON | `E465185-000`, `465185`, product URL |
+| `decathlon` | The Algolia index the site searches (`<app>-dsn.algolia.net/1/indexes/<index>`, `hitsPerPage`/`page`, up to 100 per request); app id, public search key and the per-sort index names are read from the `runtimeConfig` of `decathlon.co.jp/search?query=` on each run. `category` reads the category id and subcategories from `decathlon.co.jp/c/<path>.html` and filters the index by `categoryIds` | `decathlon.co.jp/p/<id>.html` `__NEXT_DATA__`, per-size stock from `POST /api/fulfiller/itemAvailability` (home delivery) | `8505627`, product URL |
 
 Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, a badge shows the range, e.g. `￥2,990～￥6,490`. Nitori `price` is the price the site lists for the product (its default variant), not necessarily the cheapest; Monotaro group `price` is the cheapest variant. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
 
-`in_stock` is `true` or `false` when the shop gives a flag and `null` when it gives none: Cainz `selectable`, Monotaro `canOrder`, Uniqlo `sales`, iHerb out-of-stock flag, IKEA stock API. Nitori search has no stock data, so it is always `null`.
+`in_stock` is `true` or `false` when the shop gives a flag and `null` when it gives none: Cainz `selectable`, Monotaro `canOrder`, Uniqlo `sales`, iHerb out-of-stock flag, IKEA stock API, Decathlon `available` in search and per-size stock in `item`. Nitori search has no stock data, so it is always `null`.
 
 ## Apple endpoints
 

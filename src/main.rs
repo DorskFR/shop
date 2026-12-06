@@ -10,7 +10,7 @@ use shop::{
     fetch::{FetchError, Fetcher},
     hotpepper, iherb, ikea, keepa, monotaro, nitori,
     product::{self, Connector},
-    rakuten, sumo, tabelog, tablecheck, tickets, uniqlo, venue,
+    rakuten, sumo, tabelog, tablecheck, tickets, transit, uniqlo, venue,
 };
 
 mod output;
@@ -19,7 +19,7 @@ mod update;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, apple, hotpepper, tabelog, tablecheck, sumo"
+    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, apple, hotpepper, tabelog, tablecheck, sumo, transit"
 )]
 struct Cli {
     #[arg(long, global = true, help = "Print JSON instead of text")]
@@ -104,6 +104,34 @@ enum Store {
     Sumo {
         #[command(subcommand)]
         cmd: SumoCmd,
+    },
+    #[command(
+        about = "Train routes from Yahoo!乗換案内 (transit.yahoo.co.jp): times, lines, colours, platforms, changes, IC fare",
+        long_about = "Train routes from Yahoo!乗換案内 (transit.yahoo.co.jp): times, lines, colours, platforms, changes, IC fare.\n\nTimes are Japan time; the default is departing now. An ambiguous station name prints the candidates and exits with code 1.\n\n  shop transit 舞浜 両国\n  shop transit 舞浜 両国 --arrive 2027-01-20T11:30 --sort changes\n  shop transit 新宿 高尾 --last 2027-01-20\n  shop --json transit 東京 京都 --depart 08:00"
+    )]
+    Transit {
+        #[arg(help = "Departure station, e.g. 舞浜")]
+        from: String,
+        #[arg(help = "Arrival station, e.g. 両国")]
+        to: String,
+        #[arg(
+            long,
+            group = "when",
+            help = "Depart at YYYY-MM-DDTHH:MM, or HH:MM today [default: now]"
+        )]
+        depart: Option<String>,
+        #[arg(
+            long,
+            group = "when",
+            help = "Arrive by YYYY-MM-DDTHH:MM, or HH:MM today"
+        )]
+        arrive: Option<String>,
+        #[arg(long, group = "when", help = "First train (始発) on YYYY-MM-DD")]
+        first: Option<String>,
+        #[arg(long, group = "when", help = "Last train (終電) on YYYY-MM-DD")]
+        last: Option<String>,
+        #[arg(long, value_enum, default_value = "fast")]
+        sort: transit::Sort,
     },
     #[command(
         about = "Print a shell completion script",
@@ -407,6 +435,52 @@ fn run(cli: Cli) -> Result<()> {
         Store::Tabelog { cmd } => run_venue(&tabelog::Tabelog, cmd, json, cli.verbose),
         Store::Tablecheck { cmd } => run_venue(&tablecheck::TableCheck, cmd, json, cli.verbose),
         Store::Sumo { cmd } => run_sumo(cmd, json, cli.verbose),
+        Store::Transit {
+            from,
+            to,
+            depart,
+            arrive,
+            first,
+            last,
+            sort,
+        } => {
+            let now = transit::DateTime::now_jst();
+            let at = |s: &str| {
+                transit::DateTime::parse(s, now.date)
+                    .with_context(|| format!("not a YYYY-MM-DDTHH:MM or HH:MM time: {s}"))
+            };
+            let day = |s: &str| {
+                tickets::Date::parse(s).with_context(|| format!("not a YYYY-MM-DD date: {s}"))
+            };
+            let when = match (depart, arrive, first, last) {
+                (_, Some(a), _, _) => transit::When::Arrive(at(&a)?),
+                (_, _, Some(f), _) => transit::When::FirstTrain(day(&f)?),
+                (_, _, _, Some(l)) => transit::When::LastTrain(day(&l)?),
+                (Some(d), _, _, _) => transit::When::Depart(at(&d)?),
+                _ => transit::When::Depart(now),
+            };
+            let (from, to) = (from.trim(), to.trim());
+            if from.is_empty() || to.is_empty() {
+                bail!("missing station name");
+            }
+            let q = transit::Query {
+                from,
+                to,
+                when,
+                sort,
+            };
+            let res = transit::search(&Fetcher::new(cli.verbose), &q)?;
+            let ambiguous = res.ambiguous_inputs(&q);
+            emit(json, &res, || output::transit(&res, &ambiguous))?;
+            if res.ambiguous {
+                let names: Vec<&str> = ambiguous.iter().map(|(n, _)| *n).collect();
+                bail!(
+                    "ambiguous station name: {}; pass one of the candidates",
+                    names.join(", ")
+                );
+            }
+            Ok(())
+        }
         Store::Rakuten { cmd } => {
             let fetcher = Fetcher::new(cli.verbose);
             let creds = rakuten_credentials()?;

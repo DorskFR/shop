@@ -16,5 +16,6 @@ pub mod sumo;
 pub mod tabelog;
 pub mod tablecheck;
 pub mod tickets;
+pub mod transit;
 pub mod uniqlo;
 pub mod venue;

@@ -1,6 +1,6 @@
 use anstream::println;
 use anstyle::{AnsiColor, Style};
-use shop::{amazon, apple, keepa, product, rakuten, tickets, venue};
+use shop::{amazon, apple, keepa, product, rakuten, tickets, transit, venue};
 
 const PRICE: Style = Style::new()
     .bold()
@@ -581,6 +581,175 @@ pub fn ticket_availability(a: &tickets::Availability) {
     }
 }
 
+fn line_style(hex: Option<&str>) -> Style {
+    let rgb = hex
+        .and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok())
+        .map(|n| anstyle::RgbColor((n >> 16) as u8, (n >> 8) as u8, n as u8));
+    match rgb {
+        Some(c) => Style::new().bold().fg_color(Some(c.into())),
+        None => DIM,
+    }
+}
+
+fn pad(s: &str, width: usize) -> String {
+    format!("{s}{}", " ".repeat(width.saturating_sub(cols(s))))
+}
+
+fn candidates(input: &str, list: &[transit::Candidate]) {
+    println!("{} {}", paint(WARN, "ambiguous:"), paint(TITLE, input));
+    for c in list {
+        println!("  {}  {}", c.name, paint(DIM, &c.label));
+    }
+}
+
+pub fn transit(res: &transit::Search, ambiguous: &[(&str, &[transit::Candidate])]) {
+    if res.ambiguous {
+        for (input, list) in ambiguous {
+            candidates(input, list);
+        }
+        println!(
+            "{}",
+            paint(DIM, "pass one of these names exactly as FROM or TO")
+        );
+        return;
+    }
+    let when = match res.when {
+        "arrive" => "arrive by",
+        "first_train" => "first train",
+        "last_train" => "last train",
+        _ => "depart",
+    };
+    let sort = match res.sort {
+        transit::Sort::Fast => "fastest",
+        transit::Sort::Changes => "fewest changes",
+        transit::Sort::Cheap => "cheapest",
+    };
+    println!(
+        "{}  {}",
+        paint(TITLE, &format!("{} → {}", res.from, res.to)),
+        paint(DIM, &format!("{when} {}  sorted {sort}", res.date))
+    );
+    for (name, list) in [
+        (&res.from, &res.from_candidates),
+        (&res.to, &res.to_candidates),
+    ] {
+        let others: Vec<&str> = list
+            .iter()
+            .map(|c| c.name.as_str())
+            .filter(|n| n != name)
+            .collect();
+        if !others.is_empty() {
+            println!(
+                "{}",
+                paint(DIM, &format!("{name}: also {}", others.join(", ")))
+            );
+        }
+    }
+    for r in &res.routes {
+        let mut head = format!(
+            "\n{}  {}",
+            paint(TITLE, &format!("Route {}", r.number)),
+            paint(TITLE, &format!("{} → {}", r.departure, r.arrival))
+        );
+        if let Some(d) = r.duration_minutes {
+            head.push_str(&format!("  {d} min"));
+        }
+        if let Some(b) = r.on_board_minutes {
+            head.push_str(&paint(DIM, &format!(" ({b} on board)")));
+        }
+        head.push_str(&format!(
+            "  {} change{}",
+            r.changes,
+            if r.changes == 1 { "" } else { "s" }
+        ));
+        if let Some(f) = r.fare {
+            head.push_str(&format!("  {} IC", paint(PRICE, &yen(f))));
+        }
+        for (on, badge) in [
+            (r.fastest, "早 fastest"),
+            (r.fewest_changes, "楽 fewest changes"),
+            (r.cheapest, "安 cheapest"),
+        ] {
+            if on {
+                head.push_str(&format!("  {}", paint(BADGE, &format!("[{badge}]"))));
+            }
+        }
+        println!("{head}");
+        let width = r
+            .steps
+            .iter()
+            .flat_map(|s| [cols(&s.from.station), cols(&s.to.station)])
+            .max()
+            .unwrap_or(0);
+        let mut arrived: Option<&transit::Stop> = None;
+        for s in &r.steps {
+            let arr = arrived.and_then(|a| a.time.as_deref()).unwrap_or("     ");
+            let dep = s.from.time.as_deref().unwrap_or("     ");
+            let mut row = format!("  {arr} {dep}  {}", pad(&s.from.station, width));
+            let platforms = match (
+                arrived.and_then(|a| a.platform.as_deref()),
+                &s.from.platform,
+            ) {
+                (Some(a), Some(d)) if a != d => format!("{a} → {d}"),
+                (_, Some(d)) => d.clone(),
+                (Some(a), None) => a.to_string(),
+                (None, None) => String::new(),
+            };
+            if !platforms.is_empty() {
+                row.push_str(&format!("  {platforms}"));
+            }
+            let mut row = row.trim_end().to_string();
+            if let Some(w) = s.wait_minutes {
+                row.push_str(&paint(DIM, &format!("  wait {w} min")));
+            }
+            println!("{row}");
+            let style = line_style(s.color.as_deref());
+            let mut line = format!(
+                "{}{} {}",
+                " ".repeat(15),
+                paint(style, if s.walk { "┊" } else { "┃" }),
+                paint(style, &s.line)
+            );
+            if let Some(d) = &s.direction {
+                line.push_str(&format!(" {d}"));
+            }
+            if let Some(c) = &s.color {
+                line.push_str(&format!("  {}", paint(DIM, c)));
+            }
+            if s.stop_count > 0 {
+                line.push_str(&paint(
+                    DIM,
+                    &format!(
+                        "  {} stop{}",
+                        s.stop_count,
+                        if s.stop_count == 1 { "" } else { "s" }
+                    ),
+                ));
+            }
+            if let Some(p) = &s.car_position {
+                line.push_str(&paint(DIM, &format!("  {p}")));
+            }
+            if let Some(n) = &s.note {
+                line.push_str(&paint(DIM, &format!("  {n}")));
+            }
+            println!("{line}");
+            arrived = Some(&s.to);
+        }
+        if let Some(last) = arrived {
+            let mut row = format!(
+                "  {}        {}",
+                last.time.as_deref().unwrap_or("     "),
+                pad(&last.station, width)
+            );
+            if let Some(p) = &last.platform {
+                row.push_str(&format!("  {p}"));
+            }
+            println!("{}", row.trim_end());
+        }
+        println!("  {}", paint(DIM, &r.url));
+    }
+}
+
 pub fn yen(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::from("￥");
@@ -600,6 +769,14 @@ mod tests {
         assert_eq!(super::yen(4980), "￥4,980");
         assert_eq!(super::yen(1234567), "￥1,234,567");
         assert_eq!(super::yen(980), "￥980");
+    }
+
+    #[test]
+    fn line_colour_is_truecolour() {
+        let s = super::paint(super::line_style(Some("#dc3255")), "JR");
+        assert!(s.contains("38;2;220;50;85"));
+        assert_eq!(super::line_style(None), super::DIM);
+        assert_eq!(super::line_style(Some("nothex")), super::DIM);
     }
 
     #[test]

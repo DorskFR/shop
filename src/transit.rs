@@ -2,12 +2,12 @@
 //! `__NEXT_DATA__` JSON of the search result page.
 
 use anyhow::{Context, Result, bail};
-use scraper::{Html, Selector};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::{
     fetch::{FetchError, Fetcher},
+    next::next_data,
     tickets::{Date, halfwidth},
 };
 
@@ -216,13 +216,6 @@ pub fn is_ambiguous(input: &str, candidates: &[Candidate]) -> bool {
         && !candidates.iter().any(|c| {
             c.name == input || c.label == input || c.label.strip_suffix('駅') == Some(input)
         })
-}
-
-pub fn next_data(html: &str) -> Option<Value> {
-    let doc = Html::parse_document(html);
-    let sel = Selector::parse("script#__NEXT_DATA__").expect("static selector");
-    let script = doc.select(&sel).next()?;
-    serde_json::from_str(&script.text().collect::<String>()).ok()
 }
 
 fn s(v: &Value) -> Option<String> {

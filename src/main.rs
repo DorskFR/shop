@@ -6,7 +6,7 @@ use clap_complete::Shell;
 use serde::Serialize;
 use shop::{
     amazon::{self, Market},
-    apple, cainz,
+    apple, cainz, decathlon,
     fetch::{FetchError, Fetcher},
     hotpepper, iherb, ikea, keepa, monotaro, nitori,
     product::{self, Connector},
@@ -19,7 +19,7 @@ mod update;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, apple, hotpepper, tabelog, tablecheck, sumo, transit"
+    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, decathlon, apple, hotpepper, tabelog, tablecheck, sumo, transit"
 )]
 struct Cli {
     #[arg(long, global = true, help = "Print JSON instead of text")]
@@ -75,6 +75,11 @@ enum Store {
     Monotaro {
         #[command(subcommand)]
         cmd: ShopCmd,
+    },
+    #[command(about = "Decathlon Japan sporting goods (decathlon.co.jp)")]
+    Decathlon {
+        #[command(subcommand)]
+        cmd: DecathlonCmd,
     },
     #[command(
         about = "Apple Store Japan (apple.com/jp): Mac models, configure-to-order prices, refurbished"
@@ -249,6 +254,35 @@ enum ShopCmd {
     Item {
         #[arg(help = "Product id or URL")]
         id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum DecathlonCmd {
+    #[command(flatten)]
+    Shop(ShopCmd),
+    #[command(
+        about = "Products of a category, with its subcategories",
+        long_about = "Products of a category, with its subcategories.\n\n  shop decathlon category スキー・スノーボード\n  shop decathlon category スキー・スノーボード/ゴーグル・ヘルメット・プロテクター --sort price-asc\n  shop decathlon category https://www.decathlon.co.jp/c/スキー・スノーボード/バッグ.html"
+    )]
+    Category {
+        #[arg(help = "Category path such as スキー・スノーボード/バッグ, or a /c/ URL")]
+        path: String,
+        #[arg(
+            long,
+            default_value_t = 1,
+            help = "Page of N results: results (page-1)*N+1 to page*N"
+        )]
+        page: u32,
+        #[arg(
+            long,
+            short = 'n',
+            value_parser = clap::value_parser!(u32).range(1..),
+            help = "Results per page [default: the site's page size]"
+        )]
+        limit: Option<u32>,
+        #[arg(long, value_enum, default_value = "relevance")]
+        sort: product::Sort,
     },
 }
 
@@ -460,6 +494,24 @@ fn run(cli: Cli) -> Result<()> {
         Store::Uniqlo { cmd } => run_shop(&uniqlo::Uniqlo, cmd, json, cli.verbose),
         Store::Cainz { cmd } => run_shop(&cainz::Cainz, cmd, json, cli.verbose),
         Store::Monotaro { cmd } => run_shop(&monotaro::Monotaro, cmd, json, cli.verbose),
+        Store::Decathlon { cmd } => match cmd {
+            DecathlonCmd::Shop(cmd) => run_shop(&decathlon::Decathlon, cmd, json, cli.verbose),
+            DecathlonCmd::Category {
+                path,
+                page,
+                limit,
+                sort,
+            } => {
+                let q = product::Query {
+                    text: "",
+                    page,
+                    limit,
+                    sort,
+                };
+                let res = decathlon::category(&Fetcher::new(cli.verbose), &path, &q)?;
+                emit(json, &res, || output::decathlon_category(&res))
+            }
+        },
         Store::Apple { cmd } => run_apple(cmd, json, cli.verbose),
         Store::Hotpepper { cmd } => run_venue(&hotpepper::HotPepper, cmd, json, cli.verbose),
         Store::Tabelog { cmd } => run_venue(&tabelog::Tabelog, cmd, json, cli.verbose),

@@ -1,6 +1,7 @@
 pub mod amazon;
 pub mod apple;
 pub mod cainz;
+pub mod decathlon;
 pub mod fetch;
 pub mod hotpepper;
 pub mod iherb;

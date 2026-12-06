@@ -348,7 +348,7 @@ pub fn parse_item(body: &str) -> Result<Product> {
     })
 }
 
-fn raw_get(fetcher: &Fetcher, url: &str, accept: &str) -> Result<(u16, String)> {
+fn raw_get(fetcher: &Fetcher, url: &str, accept: &str) -> Result<Attempt> {
     let r = fetcher.get_raw(
         url,
         &[
@@ -358,7 +358,11 @@ fn raw_get(fetcher: &Fetcher, url: &str, accept: &str) -> Result<(u16, String)> 
             ("Cookie", COOKIE),
         ],
     )?;
-    Ok((r.status, r.body))
+    Ok(Attempt {
+        status: r.status,
+        body: r.body,
+        retry_after: r.retry_after,
+    })
 }
 
 pub fn parse_retry_after(value: Option<&str>) -> Option<Duration> {
@@ -431,14 +435,7 @@ pub fn get_with_retry(
 impl Iherb {
     fn get_ok(&self, fetcher: &Fetcher, url: &str, accept: &str) -> Result<(u16, String)> {
         get_with_retry(
-            || {
-                let (status, body) = raw_get(fetcher, url, accept)?;
-                Ok(Attempt {
-                    status,
-                    body,
-                    retry_after: None,
-                })
-            },
+            || raw_get(fetcher, url, accept),
             std::thread::sleep,
             fetcher.verbose,
         )

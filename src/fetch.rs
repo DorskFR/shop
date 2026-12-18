@@ -41,6 +41,20 @@ impl BinaryResponse {
     }
 }
 
+/// Native TLS, not rustls: Amazon blocks the rustls handshake.
+pub fn agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(timeout))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .build(),
+        )
+        .build()
+        .into()
+}
+
 pub struct Fetcher {
     pub verbose: bool,
     agent: ureq::Agent,
@@ -48,12 +62,10 @@ pub struct Fetcher {
 
 impl Fetcher {
     pub fn new(verbose: bool) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(30)))
-            .build()
-            .into();
-        Self { verbose, agent }
+        Self {
+            verbose,
+            agent: agent(Duration::from_secs(30)),
+        }
     }
 
     pub fn amazon(&self, url: &str, market: Market) -> Result<String> {
@@ -226,7 +238,13 @@ pub fn with_origin(url: &str, origin: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::with_origin;
+    use super::{Fetcher, with_origin};
+
+    #[test]
+    fn uses_native_tls() {
+        let provider = Fetcher::new(false).agent.config().tls_config().provider();
+        assert_eq!(provider, ureq::tls::TlsProvider::NativeTls);
+    }
 
     #[test]
     fn origin_override() {

@@ -2,19 +2,12 @@ use std::{io::IsTerminal, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
+use shop::fetch::agent;
 
 const RELEASES_API: &str = "https://api.github.com/repos/DorskFR/shop/releases?per_page=20";
 const UA: &str = concat!("shop/", env!("CARGO_PKG_VERSION"));
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86_400;
-
-fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(timeout))
-        .build()
-        .into()
-}
 
 fn asset_name() -> Result<String> {
     let os = match std::env::consts::OS {

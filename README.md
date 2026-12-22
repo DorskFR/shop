@@ -23,11 +23,13 @@ Results come back as text or JSON: prices, ratings, specs and top reviews. No br
 | `cainz` | cainz.com search and product pages |
 | `monotaro` | monotaro.com search, product group and item pages |
 | `decathlon` | decathlon.co.jp product search index, product and category pages, size stock API |
+| `yodobashi` | yodobashi.com search and product pages, store stock API |
 | `apple` | Apple Store Japan Mac pages, configurator API and refurbished listings |
 | `hotpepper` | HotPepper Beauty salon pages (hair salons, barbers) |
 | `tabelog` | Tabelog restaurant pages |
 | `tablecheck` | TableCheck restaurant booking pages |
 | `sumo` | チケット大相撲 (sumo.pia.jp) and チケットぴあ sales pages for grand sumo tournaments |
+| `ltike` | ローチケ (l-tike.com) sales pages for Universal Studios Japan passes |
 | `transit` | Yahoo!乗換案内 (transit.yahoo.co.jp) route search |
 
 ```sh
@@ -37,7 +39,7 @@ shop amazon reviews B01BET65BI            # top reviews from the product page
 shop amazon price B01BET65BI --range 90   # Keepa price history chart as a PNG
 shop rakuten search 電気ケトル --sort reviews --max-price 5000
 shop --json amazon search 電気ケトル       # same data as JSON
-shop ikea search ソファ --sort price-asc   # iherb, ikea, nitori, uniqlo, cainz, monotaro, decathlon share search and item
+shop ikea search ソファ --sort price-asc   # iherb, ikea, nitori, uniqlo, cainz, monotaro, decathlon, yodobashi share search and item
 shop monotaro search 六角レンチ            # tax-included price, part number, ship lead time
 shop cainz item 4549509677048             # specs, delivery and store pickup stock
 shop apple models macbook-pro             # Mac models with base price, colors, part numbers
@@ -46,11 +48,14 @@ shop apple refurb macbook-pro             # 整備済製品 with specs and price
 shop uniqlo item E465185-000              # price, rating, stock, colors and sizes, specs
 shop decathlon item 8505627               # price, rating, stock per size, other colours, specs
 shop decathlon category スキー・スノーボード  # subcategories and the category's products
+shop yodobashi stock 100000001009510449 --store 新宿   # stock, pickup time and price per store
 shop tabelog search ラーメン -a 渋谷 --sort rating   # hotpepper, tabelog, tablecheck: places
 shop hotpepper item H000419288            # rating, access, hours, coupons and menus
 shop sumo basho                           # upcoming tournaments: dates, venue, general sale date
 shop sumo days hatsu -d 2027-01-20        # status and price per seat class, sales page URLs
 shop --json sumo days 2027-01 --available # only buyable seats, for a watcher
+shop ltike usj                            # USJ Express and Studio Passes: from-prices, attractions, ids
+shop ltike days express4mkcth -d 2027-01-21   # state and price of the pass on that day
 shop transit 舞浜 両国 --arrive 2027-01-20T11:30   # routes: lines, colours, platforms, changes, IC fare
 ```
 
@@ -61,6 +66,8 @@ Prebuilt binaries for Linux (amd64, arm64) and macOS (arm64) are on the [release
 ```sh
 cargo install --git https://github.com/DorskFR/shop
 ```
+
+`yodobashi` and `ltike` run the system's `curl`, with HTTP/2 and OpenSSL 3.5 or later.
 
 Shell completion:
 

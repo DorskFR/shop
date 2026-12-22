@@ -3,9 +3,9 @@ use std::borrow::Cow;
 use anstream::println;
 use anstyle::{AnsiColor, Style};
 use shop::{
-    amazon, apple, decathlon, keepa,
+    amazon, apple, decathlon, keepa, ltike,
     product::{self, yen},
-    rakuten, tickets, transit, venue,
+    rakuten, tickets, transit, venue, yodobashi,
 };
 
 const PRICE: Style = Style::new()
@@ -363,6 +363,94 @@ pub fn product(p: &product::Product) {
     }
     if let Some(d) = &p.description {
         println!("\n{}", sanitize_display(d));
+    }
+}
+
+pub fn yodobashi_stock(s: &yodobashi::Stock) {
+    println!("{}", paint(DIM, &s.url));
+    if s.stores.is_empty() {
+        println!("{}", paint(DIM, "no matching stores"));
+    }
+    for st in &s.stores {
+        let mut head = paint(if st.in_stock { PRICE } else { WARN }, &st.stock);
+        if let Some(p) = &st.pickup {
+            head.push_str(&format!("  {}", sanitize_display(p)));
+        }
+        if st.on_display {
+            head.push_str(&format!("  {}", paint(BADGE, "[on display]")));
+        }
+        println!("{}  {head}", paint(TITLE, &st.name));
+        let facts = [
+            Some(st.prefecture.to_string()).filter(|p| !p.is_empty()),
+            st.price.map(yen),
+            st.hours.clone(),
+        ];
+        let facts: Vec<String> = facts.into_iter().flatten().collect();
+        println!("    {}", paint(DIM, &facts.join(" · ")));
+    }
+}
+
+pub fn ltike_passes(passes: &[ltike::Pass]) {
+    for p in passes {
+        println!("{}", paint(TITLE, &p.name));
+        let prices: Vec<String> = p
+            .prices
+            .iter()
+            .map(|(who, n)| {
+                format!(
+                    "{} {}",
+                    paint(DIM, who),
+                    paint(PRICE, &format!("{}～", yen(*n)))
+                )
+            })
+            .collect();
+        println!("    {}", prices.join("  "));
+        for a in &p.attractions {
+            println!("    - {}", sanitize_display(a));
+        }
+        for s in &p.sales {
+            let note = s.note.as_deref().unwrap_or_default();
+            println!(
+                "    {}  {}",
+                paint(BADGE, &s.id),
+                paint(DIM, &format!("{note} {}", s.url))
+            );
+        }
+    }
+}
+
+pub fn ltike_days(p: &ltike::PassDays) {
+    println!("{}", paint(TITLE, &p.name));
+    println!("{}", paint(DIM, &p.url));
+    for s in &p.sales {
+        let period = s.period.as_deref().unwrap_or_default();
+        println!(
+            "{}{} → {}  {}  {}",
+            label("sale"),
+            s.from,
+            s.to,
+            sanitize_display(&s.state),
+            paint(DIM, period)
+        );
+    }
+    if p.days.is_empty() {
+        println!("{}", paint(DIM, "no matching days"));
+    }
+    for d in &p.days {
+        for s in &d.seats {
+            let price = s.price.map(yen).unwrap_or_default();
+            println!(
+                "{} ({})  {}  {}  {}",
+                d.date,
+                d.weekday,
+                status(s.status),
+                paint(PRICE, &price),
+                sanitize_display(&s.name)
+            );
+        }
+    }
+    for n in &p.notes {
+        println!("{}", paint(DIM, &format!("note: {n}")));
     }
 }
 

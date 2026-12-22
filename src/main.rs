@@ -8,9 +8,9 @@ use shop::{
     amazon::{self, Market},
     apple, cainz, decathlon,
     fetch::{FetchError, Fetcher},
-    hotpepper, iherb, ikea, keepa, monotaro, nitori,
+    hotpepper, iherb, ikea, keepa, ltike, monotaro, nitori,
     product::{self, Connector},
-    rakuten, sumo, tabelog, tablecheck, tickets, transit, uniqlo, venue,
+    rakuten, sumo, tabelog, tablecheck, tickets, transit, uniqlo, venue, yodobashi,
 };
 
 mod output;
@@ -19,7 +19,7 @@ mod update;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, decathlon, apple, hotpepper, tabelog, tablecheck, sumo, transit"
+    about = "Searches Japanese shops with pure HTTP calls. Connectors: amazon, rakuten, iherb, ikea, nitori, uniqlo, cainz, monotaro, decathlon, yodobashi, apple, hotpepper, tabelog, tablecheck, sumo, ltike, transit"
 )]
 struct Cli {
     #[arg(long, global = true, help = "Print JSON instead of text")]
@@ -109,6 +109,20 @@ enum Store {
     Sumo {
         #[command(subcommand)]
         cmd: SumoCmd,
+    },
+    #[command(
+        about = "Universal Studios Japan passes from ローチケ (l-tike.com): Express and Studio Passes, state and price per date"
+    )]
+    Ltike {
+        #[command(subcommand)]
+        cmd: LtikeCmd,
+    },
+    #[command(
+        about = "Yodobashi (yodobashi.com): search, item, stock per store (needs the curl command)"
+    )]
+    Yodobashi {
+        #[command(subcommand)]
+        cmd: YodobashiCmd,
     },
     #[command(
         about = "Train routes from Yahoo!乗換案内 (transit.yahoo.co.jp): times, lines, colours, platforms, changes, IC fare",
@@ -390,6 +404,55 @@ enum SumoCmd {
     },
 }
 
+#[derive(Subcommand)]
+enum YodobashiCmd {
+    #[command(flatten)]
+    Shop(ShopCmd),
+    #[command(
+        about = "Stock, pickup time and price in each store",
+        long_about = "Stock, pickup time and price in each store.\n\n  shop yodobashi stock 100000001009510449 --store 新宿\n  shop yodobashi stock 100000001009510449 --store 東京都 --available"
+    )]
+    Stock {
+        #[arg(help = "18-digit product number or URL")]
+        id: String,
+        #[arg(
+            long,
+            short,
+            help = "Only stores whose name, prefecture or address contains this text"
+        )]
+        store: Option<String>,
+        #[arg(long, help = "Only stores that have it in stock")]
+        available: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum LtikeCmd {
+    #[command(about = "Passes on sale: from-price per age group, attractions, id for `days`")]
+    Usj,
+    #[command(
+        about = "Days on sale of one pass, with the state per day and the price of the dates asked for",
+        long_about = "Days on sale of one pass, with the state per day and the price of the dates asked for.\n\n  shop ltike days express4mkcth\n  shop ltike days express4mkcth --date 2027-01-20,2027-01-21\n  shop --json ltike days express7dkcrse --from 2027-01-10 --available\n\nStudio Passes only show the days on sale: the site has no price or seats per day for them."
+    )]
+    Days {
+        #[arg(help = "Pass id from `shop ltike usj`, or its URL")]
+        pass: String,
+        #[arg(
+            long,
+            short,
+            value_delimiter = ',',
+            help = "Only these days (YYYY-MM-DD), with their price; at most 10, repeatable or comma separated"
+        )]
+        date: Vec<String>,
+        #[arg(long, help = "Only days on or after YYYY-MM-DD")]
+        from: Option<String>,
+        #[arg(long, help = "Only days on or before YYYY-MM-DD")]
+        to: Option<String>,
+        #[arg(long, help = "Only days that can be bought")]
+        available: bool,
+    },
+}
+
 #[cfg(unix)]
 fn reset_sigpipe() {
     unsafe extern "C" {
@@ -517,6 +580,18 @@ fn run(cli: Cli) -> Result<()> {
         Store::Tabelog { cmd } => run_venue(&tabelog::Tabelog, cmd, json, cli.verbose),
         Store::Tablecheck { cmd } => run_venue(&tablecheck::TableCheck, cmd, json, cli.verbose),
         Store::Sumo { cmd } => run_sumo(cmd, json, cli.verbose),
+        Store::Ltike { cmd } => run_ltike(cmd, json, cli.verbose),
+        Store::Yodobashi { cmd } => match cmd {
+            YodobashiCmd::Shop(cmd) => run_shop(&yodobashi::Yodobashi, cmd, json, cli.verbose),
+            YodobashiCmd::Stock {
+                id,
+                store,
+                available,
+            } => {
+                let res = yodobashi::stock(cli.verbose, &id, store.as_deref(), available)?;
+                emit(json, &res, || output::yodobashi_stock(&res))
+            }
+        },
         Store::Transit {
             from,
             to,
@@ -687,6 +762,35 @@ fn run_venue(site: &dyn venue::Connector, cmd: VenueCmd, json: bool, verbose: bo
     }
 }
 
+fn parse_date(s: &str) -> Result<tickets::Date> {
+    tickets::Date::parse(s).with_context(|| format!("not a YYYY-MM-DD date: {s}"))
+}
+
+fn run_ltike(cmd: LtikeCmd, json: bool, verbose: bool) -> Result<()> {
+    match cmd {
+        LtikeCmd::Usj => {
+            let passes = ltike::passes(verbose)?;
+            emit(json, &passes, || output::ltike_passes(&passes))
+        }
+        LtikeCmd::Days {
+            pass,
+            date,
+            from,
+            to,
+            available,
+        } => {
+            let filter = ltike::Filter {
+                dates: date.iter().map(|d| parse_date(d)).collect::<Result<_>>()?,
+                from: from.as_deref().map(parse_date).transpose()?,
+                to: to.as_deref().map(parse_date).transpose()?,
+                available,
+            };
+            let res = ltike::days(verbose, &pass, &filter)?;
+            emit(json, &res, || output::ltike_days(&res))
+        }
+    }
+}
+
 fn run_sumo(cmd: SumoCmd, json: bool, verbose: bool) -> Result<()> {
     let fetcher = Fetcher::new(verbose);
     match cmd {
@@ -703,12 +807,12 @@ fn run_sumo(cmd: SumoCmd, json: bool, verbose: bool) -> Result<()> {
             available,
             no_ticket_pia,
         } => {
-            let parse = |s: &str| {
-                tickets::Date::parse(s).with_context(|| format!("not a YYYY-MM-DD date: {s}"))
-            };
-            let dates = date.iter().map(|d| parse(d)).collect::<Result<Vec<_>>>()?;
-            let from = from.as_deref().map(parse).transpose()?;
-            let to = to.as_deref().map(parse).transpose()?;
+            let dates = date
+                .iter()
+                .map(|d| parse_date(d))
+                .collect::<Result<Vec<_>>>()?;
+            let from = from.as_deref().map(parse_date).transpose()?;
+            let to = to.as_deref().map(parse_date).transpose()?;
             let events = sumo::list(&fetcher, false)?;
             let event = sumo::pick(&events, basho.as_deref())?;
             for d in &dates {

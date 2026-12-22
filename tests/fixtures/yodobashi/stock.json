@@ -1,0 +1,368 @@
+{
+ "status": "0",
+ "data": {
+  "stores": [
+   {
+    "common": {
+     "storeCode": "0052",
+     "location": {
+      "prefectureCode": "09",
+      "subAreaCode": "0000",
+      "zip": "321-0964",
+      "address": "栃木県宇都宮市駅前通り1-4-6 宇都宮西口ビル",
+      "lat": 36.560316,
+      "lng": 139.89693,
+      "routeParameter": "&destination=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E5%AE%87%E9%83%BD%E5%AE%AE",
+      "mapParameter": "&q=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E5%AE%87%E9%83%BD%E5%AE%AE"
+     },
+     "price": "￥27,800",
+     "point": "278",
+     "stockExists": true,
+     "stockIconStatus": "iconStatusCircle",
+     "stockMsg": "在庫残少",
+     "stockMsgColor": "green",
+     "receiptStatus": {
+      "timeMsg": "明日10:00",
+      "msg": "までにご用意いたします",
+      "naMsg": null,
+      "isAvailableAllDay": false
+     },
+     "onDisplay": true,
+     "url": "https://www.yodobashi.com/ec/store/0052/index.html"
+    },
+    "details": [
+     {
+      "brandCode": "0000000000",
+      "storeType": "0",
+      "name": "ヨドバシカメラ マルチメディア宇都宮",
+      "phone": "028-616-1010",
+      "businessHours": [
+       {
+        "date": "20261206",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261207",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2200"
+       }
+      ],
+      "businessHoursRemarks": "",
+      "displayOrderNo": 9104,
+      "invisibleStoreStock": false
+     },
+     {
+      "brandCode": "0000000001",
+      "storeType": "1",
+      "name": "石井スポーツ ヨドバシ宇都宮駅店",
+      "phone": "028-612-8691",
+      "businessHours": [
+       {
+        "date": "20261206",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261207",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2200"
+       }
+      ],
+      "businessHoursRemarks": null,
+      "displayOrderNo": 9104,
+      "prefectureCode": "09",
+      "subAreaCode": null,
+      "zip": "321-0964",
+      "address": "栃木県宇都宮市駅前通り1-4-6 宇都宮西口ビル",
+      "lat": 0.0,
+      "lng": 0.0,
+      "routeParameter": "&destination=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E5%AE%87%E9%83%BD%E5%AE%AE",
+      "mapParameter": "&q=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E5%AE%87%E9%83%BD%E5%AE%AE",
+      "invisibleStoreStock": false
+     }
+    ]
+   },
+   {
+    "common": {
+     "storeCode": "0018",
+     "location": {
+      "prefectureCode": "13",
+      "subAreaCode": "1303",
+      "zip": "101-0028",
+      "address": "東京都千代田区神田花岡町1-1",
+      "lat": 35.698971,
+      "lng": 139.774683,
+      "routeParameter": "&destination=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2Akiba&destination_place_id=ChIJGU_M2aeOGGARdnOLcMYXuXs",
+      "mapParameter": "&q=place_id:ChIJGU_M2aeOGGARdnOLcMYXuXs"
+     },
+     "price": "￥27,800",
+     "point": "278",
+     "stockExists": true,
+     "stockIconStatus": "iconStatusDoubleCircle",
+     "stockMsg": "在庫あり",
+     "stockMsgColor": "green",
+     "receiptStatus": {
+      "timeMsg": "30分以内",
+      "msg": "にご用意いたします",
+      "naMsg": null,
+      "isAvailableAllDay": true
+     },
+     "onDisplay": true,
+     "url": "https://www.yodobashi.com/ec/store/0018/index.html"
+    },
+    "details": [
+     {
+      "brandCode": "0000000000",
+      "storeType": "0",
+      "name": "ヨドバシカメラ マルチメディアAkiba",
+      "phone": "03-5209-1010",
+      "businessHours": [
+       {
+        "date": "20261206",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261207",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       }
+      ],
+      "businessHoursRemarks": "",
+      "displayOrderNo": 13120,
+      "invisibleStoreStock": false
+     }
+    ]
+   },
+   {
+    "common": {
+     "storeCode": "0034",
+     "location": {
+      "prefectureCode": "14",
+      "subAreaCode": "1401",
+      "zip": "210-0024",
+      "address": "神奈川県川崎市川崎区日進町1-11 ルフロン地下1Fから地上4F",
+      "lat": 35.529395,
+      "lng": 139.696997,
+      "routeParameter": "&destination=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E5%B7%9D%E5%B4%8E%E3%83%AB%E3%83%95%E3%83%AD%E3%83%B3",
+      "mapParameter": "&q=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E5%B7%9D%E5%B4%8E%E3%83%AB%E3%83%95%E3%83%AD%E3%83%B3"
+     },
+     "price": "￥27,800",
+     "point": "278",
+     "stockExists": true,
+     "stockIconStatus": "iconStatusDoubleCircle",
+     "stockMsg": "在庫あり",
+     "stockMsgColor": "green",
+     "receiptStatus": {
+      "timeMsg": "明日9:30",
+      "msg": "までにご用意いたします",
+      "naMsg": null,
+      "isAvailableAllDay": false
+     },
+     "onDisplay": true,
+     "url": "https://www.yodobashi.com/ec/store/0034/index.html"
+    },
+    "details": [
+     {
+      "brandCode": "0000000000",
+      "storeType": "0",
+      "name": "ヨドバシカメラ マルチメディア川崎ルフロン",
+      "phone": "044-223-1010",
+      "businessHours": [
+       {
+        "date": "20261206",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261207",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       }
+      ],
+      "businessHoursRemarks": "",
+      "displayOrderNo": 14115,
+      "invisibleStoreStock": false
+     }
+    ]
+   },
+   {
+    "common": {
+     "storeCode": "7001",
+     "location": {
+      "prefectureCode": "13",
+      "subAreaCode": "1306",
+      "zip": "171-0022",
+      "address": "東京都豊島区南池袋1-28-1",
+      "lat": 35.7276702,
+      "lng": 139.7089841,
+      "routeParameter": "&destination=yodobloom+%E6%B1%A0%E8%A2%8B",
+      "mapParameter": "&q=yodobloom+%E6%B1%A0%E8%A2%8B"
+     },
+     "price": "",
+     "point": "",
+     "stockExists": false,
+     "stockIconStatus": "iconStatusMinus",
+     "stockMsg": "在庫なし",
+     "stockMsgColor": "gray",
+     "receiptStatus": {
+      "timeMsg": null,
+      "msg": null,
+      "naMsg": "ご用意できません",
+      "isAvailableAllDay": false
+     },
+     "onDisplay": false,
+     "url": "https://www.yodobashi.com/ec/store/7001/index.html"
+    },
+    "details": [
+     {
+      "brandCode": "0000000004",
+      "storeType": "0",
+      "name": "Yodobloom池袋店",
+      "phone": "03-6907-0505",
+      "businessHours": [
+       {
+        "date": "20261222",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       },
+       {
+        "date": "20261223",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       },
+       {
+        "date": "20261224",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       },
+       {
+        "date": "20261225",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       },
+       {
+        "date": "20261226",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       },
+       {
+        "date": "20261227",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       },
+       {
+        "date": "20261228",
+        "isOpen": true,
+        "openTime": "1000",
+        "closeTime": "2000"
+       }
+      ],
+      "businessHoursRemarks": "",
+      "displayOrderNo": 13135,
+      "invisibleStoreStock": false
+     }
+    ]
+   },
+   {
+    "common": {
+     "storeCode": "0023",
+     "location": {
+      "prefectureCode": "13",
+      "subAreaCode": "1303",
+      "zip": "130-8580",
+      "address": "東京都墨田区江東橋3-14-5 テルミナ1F - 3F",
+      "lat": 35.69672,
+      "lng": 139.813386,
+      "routeParameter": "&destination=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E9%8C%A6%E7%B3%B8%E7%94%BA",
+      "mapParameter": "&q=%E3%83%A8%E3%83%89%E3%83%90%E3%82%B7%E3%82%AB%E3%83%A1%E3%83%A9%20%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E9%8C%A6%E7%B3%B8%E7%94%BA"
+     },
+     "price": "￥6,070",
+     "point": "607",
+     "stockExists": false,
+     "stockIconStatus": "iconStatusBlackTriangle",
+     "stockMsg": "お取り寄せ",
+     "stockMsgColor": "green",
+     "receiptStatus": {
+      "timeMsg": "明日13:00",
+      "msg": "までにご用意いたします",
+      "naMsg": null,
+      "isAvailableAllDay": false
+     },
+     "onDisplay": false,
+     "url": "https://www.yodobashi.com/ec/store/0023/index.html"
+    },
+    "details": [
+     {
+      "brandCode": "0000000000",
+      "storeType": "0",
+      "name": "ヨドバシカメラ マルチメディア錦糸町",
+      "phone": "03-3632-1010",
+      "businessHours": [
+       {
+        "date": "20261222",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261223",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261224",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261225",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261226",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261227",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       },
+       {
+        "date": "20261228",
+        "isOpen": true,
+        "openTime": "0930",
+        "closeTime": "2200"
+       }
+      ],
+      "businessHoursRemarks": "",
+      "displayOrderNo": 13180,
+      "invisibleStoreStock": false
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,299 @@
+<script type="text/javascript">
+//初期表示月
+//初期表示年月日、時間、ステータス
+//年
+var dispYear = 2027;
+//月
+var dispMonth = 01;
+//日別で開催時間とステータス
+var backMonthDispFlg   =  "0";
+var nextMonthDispFlg   =  "0";
+// 特典チケットフラグ
+var isAmenTkt = 0;
+var dispEvent = {
+"01": [
+{
+"Status": "SoldOut",
+"Time": "--:--",
+"PfKey": "20261019000002314808",
+"BaseVenueCd": "50506"
+}
+]
+,
+"02": [
+{
+"Status": "Few",
+"Time": "--:--",
+"PfKey": "20261028000002323928",
+"BaseVenueCd": "50506"
+}
+]
+,
+"03": [
+{
+"Status": "SoldOut",
+"Time": "--:--",
+"PfKey": "20261028000002323929",
+"BaseVenueCd": "50506"
+}
+]
+,
+"04": [
+{
+"Status": "Few",
+"Time": "--:--",
+"PfKey": "20261028000002323930",
+"BaseVenueCd": "50506"
+}
+]
+,
+"05": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323931",
+"BaseVenueCd": "50506"
+}
+]
+,
+"06": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323932",
+"BaseVenueCd": "50506"
+}
+]
+,
+"07": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323933",
+"BaseVenueCd": "50506"
+}
+]
+,
+"08": [
+{
+"Status": "Few",
+"Time": "--:--",
+"PfKey": "20261028000002323934",
+"BaseVenueCd": "50506"
+}
+]
+,
+"09": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323935",
+"BaseVenueCd": "50506"
+}
+]
+,
+"10": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323936",
+"BaseVenueCd": "50506"
+}
+]
+,
+"11": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323937",
+"BaseVenueCd": "50506"
+}
+]
+,
+"12": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323938",
+"BaseVenueCd": "50506"
+}
+]
+,
+"13": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323939",
+"BaseVenueCd": "50506"
+}
+]
+,
+"14": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323940",
+"BaseVenueCd": "50506"
+}
+]
+,
+"15": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323941",
+"BaseVenueCd": "50506"
+}
+]
+,
+"16": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323942",
+"BaseVenueCd": "50506"
+}
+]
+,
+"17": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323943",
+"BaseVenueCd": "50506"
+}
+]
+,
+"18": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323944",
+"BaseVenueCd": "50506"
+}
+]
+,
+"19": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323945",
+"BaseVenueCd": "50506"
+}
+]
+,
+"20": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323946",
+"BaseVenueCd": "50506"
+}
+]
+,
+"21": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323947",
+"BaseVenueCd": "50506"
+}
+]
+,
+"22": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323948",
+"BaseVenueCd": "50506"
+}
+]
+,
+"23": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323949",
+"BaseVenueCd": "50506"
+}
+]
+,
+"24": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323950",
+"BaseVenueCd": "50506"
+}
+]
+,
+"25": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323951",
+"BaseVenueCd": "50506"
+}
+]
+,
+"26": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323952",
+"BaseVenueCd": "50506"
+}
+]
+,
+"27": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323953",
+"BaseVenueCd": "50506"
+}
+]
+,
+"28": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323954",
+"BaseVenueCd": "50506"
+}
+]
+,
+"29": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323955",
+"BaseVenueCd": "50506"
+}
+]
+,
+"30": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323956",
+"BaseVenueCd": "50506"
+}
+]
+,
+"31": [
+{
+"Status": "Many",
+"Time": "--:--",
+"PfKey": "20261028000002323957",
+"BaseVenueCd": "50506"
+}
+]
+};
+(function(){
+var holidays = [];
+holidays.push(new Date('2027-01-01T00:00:00+09:00'));
+holidays.push(new Date('2027-01-11T00:00:00+09:00'));
+window.LWT.Ttg050selectdayseatcount.holidays = holidays;
+}());
+</script>

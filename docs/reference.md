@@ -10,8 +10,9 @@
 | `shop amazon price <asin\|url>` | Writes Keepa's price history chart (Amazon and new offers) as a PNG; prints the path and the Keepa product page. JSON: asin, market, range, path, chart URL, Keepa URL |
 | `shop rakuten search <query>` | Total count, page, page count, items: code, name, URL, price, shop, rating, rating count, stock, postage included, point rate, catch copy, caption, images |
 | `shop rakuten item <shop:itemid>` | One item, same fields |
-| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro\|decathlon> search <query>` | Total count, page, items: id, name, URL, brand, price, list price, rating, rating count, stock, badges, variants, image |
-| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro\|decathlon> item <id\|url>` | Same fields plus categories, specification rows (`details`) and description. Cainz adds delivery and pickup stock rows; Monotaro adds order code, part number and ship lead time, or one row per variant for a product group; Decathlon lists each size with `(sold out)` or `(N left)` when 3 or fewer remain, and the other colours with their ids |
+| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro\|decathlon\|yodobashi> search <query>` | Total count, page, items: id, name, URL, brand, price, list price, rating, rating count, stock, badges, variants, image |
+| `shop <iherb\|ikea\|nitori\|uniqlo\|cainz\|monotaro\|decathlon\|yodobashi> item <id\|url>` | Same fields plus categories, specification rows (`details`) and description. Cainz adds delivery and pickup stock rows; Monotaro adds order code, part number and ship lead time, or one row per variant for a product group; Decathlon lists each size with `(sold out)` or `(N left)` when 3 or fewer remain, and the other colours with their ids; Yodobashi adds points, delivery and the number of stores with stock |
+| `shop yodobashi stock <id\|url>` | Per store: name, prefecture, address, `in_stock`, the shop's stock wording, on display, price, points, pickup time, hours, URL |
 | `shop decathlon category <path\|url>` | Category id, name, URL, subcategories (name, path to pass back, product count), then the search fields for its products |
 | `shop apple models <family>` | Models of a Mac family, cheapest first, colors merged: model id, name, base price (tax included), colors, part numbers of the stock configurations |
 | `shop apple configure <family\|model\|url> [value...]` | Total price for a configuration, its min and max for the chosen chip, and every option group (chip, memory, storage, display, power adapter, keyboard, pro apps) with each choice's price delta and resulting total. Values pick options, e.g. `14inch m5pro 48gb 1tb`, or `dimension=value` such as `memory=32gb`; omitted options keep the model's defaults |
@@ -20,6 +21,8 @@
 | `shop <hotpepper\|tabelog\|tablecheck> item <id\|url>` | Same fields plus address, hours, closed days, phone, booking URL, detail rows, menus (coupons, courses) and description |
 | `shop sumo basho [--all]` | Upcoming grand sumo tournaments: id (`YYYY-MM`), name, English name, venue, first and last day, general sale date, info, buy, price and availability URLs |
 | `shop sumo days [basho]` | One basho's sale state (`sale_open`, each seat group's state such as 予定枚数終了 and its sales page URL), resale opening date and rules, notes, and per day: date, weekday, day label (初日, 11日目, 千秋楽), opening time, `available`, buy URL and every seat class with price, status, source (`live` or `summary`), seat group and sales page URL |
+| `shop ltike usj` | USJ passes on sale: name, from-price per age group, attractions, and the id and URL of each sales page |
+| `shop ltike days <id\|url>` | Name, venue, sale periods with their state, notes, and per day: date, weekday, `available`, buy URL, status, and with `--date` the entry times with their price |
 | `shop transit <from> <to>` | Resolved station names, candidate stations (name, label, code), search URL, and three routes: departure and arrival time, duration and on-board minutes, changes, IC fare, distance, fastest/cheapest/fewest-changes flags, URL, and steps: line, line colour (`#rrggbb`), direction, walk flag, from and to station with time and platform, transfer wait, intermediate stops with times, car position, note. An ambiguous name gives `ambiguous: true`, no routes and exit code 1 |
 | `shop completions <bash\|zsh\|fish\|elvish\|powershell>` | Completion script on stdout |
 | `shop update [--check]` | Installs the latest GitHub release after checking its SHA-256; `--check` only reports |
@@ -44,6 +47,9 @@
 | `--sort` | iherb, ikea, nitori, uniqlo search | `relevance`, `price-asc`, `price-desc`, `reviews`, `newest` |
 | `--sort` | cainz search | `relevance`, `price-asc`, `price-desc` |
 | `--sort` | decathlon search, category | `relevance`, `price-asc`, `price-desc`, `reviews` (rating), `newest` |
+| `--sort` | yodobashi search | `relevance`, `price-asc`, `price-desc`, `newest` |
+| `-s`, `--store TEXT` | yodobashi stock | Only stores whose name, prefecture or address contains TEXT |
+| `--available` | yodobashi stock | Only stores that have it in stock |
 | `--sort` | monotaro search | `relevance`, `price-asc`, `price-desc`, `reviews` (review count) |
 | `-a`, `--area` | hotpepper, tabelog, tablecheck search | Area, station or prefecture, e.g. `渋谷` |
 | `--sort` | hotpepper, tabelog, tablecheck search | `relevance`, `rating`, `reviews`, `newest`; each site supports a subset |
@@ -53,6 +59,8 @@
 | `--from`, `--to` | sumo days | Only days in this range |
 | `-s`, `--seat TEXT` | sumo days | Only seat classes whose name contains TEXT (`マス`, `イス`, `4人マス`, `タマリ`); full-width letters match |
 | `--available` | sumo days | Only seats with status `available`, `few` or `lottery`, and only days that have one |
+| `-d`, `--date YYYY-MM-DD` | ltike days | Only these days, with their price; at most 10, one request each |
+| `--from`, `--to`, `--available` | ltike days | Only days in this range, only days that can be bought |
 | `--depart` | transit | Depart at `YYYY-MM-DDTHH:MM` or `HH:MM` today, Japan time; default now |
 | `--arrive` | transit | Arrive by `YYYY-MM-DDTHH:MM` or `HH:MM` today |
 | `--first`, `--last` | transit | First (始発) or last (終電) train on `YYYY-MM-DD` |
@@ -73,6 +81,7 @@
 | `cainz` | 40 or 80 | 320 |
 | `monotaro` | 40 | 160 |
 | `decathlon` | 20; one request up to 100 | 400 |
+| `yodobashi` | 48 | 192 |
 | `hotpepper` | 20 | 80 |
 | `tabelog` | 20 | 80 |
 | `tablecheck` | 20 | 80; a name search returns at most 20 in total (P×N at most 20) |
@@ -119,6 +128,9 @@ Endpoint `https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701`
 | `monotaro` | `monotaro.com/s/?q=` page, Next.js server payload, 40 product groups per page; no match is HTTP 404 | `monotaro.com/g/<group>/` or `/p/<4>/<4>/` server payload and JSON-LD | group `00005028`, order code `02196704`, group or item URL |
 | `uniqlo` | `uniqlo.com/jp/api/commerce/v5/ja/products` JSON, `limit`/`offset`, up to 100 per request | `.../products/<id>/price-groups/<pg>/details` and `/l2s` stock JSON | `E465185-000`, `465185`, product URL |
 | `decathlon` | The Algolia index the site searches (`<app>-dsn.algolia.net/1/indexes/<index>`, `hitsPerPage`/`page`, up to 100 per request); app id, public search key and the per-sort index names are read from the `runtimeConfig` of `decathlon.co.jp/search?query=` on each run. `category` reads the category id and subcategories from `decathlon.co.jp/c/<path>.html` and filters the index by `categoryIds` | `decathlon.co.jp/p/<id>.html` `__NEXT_DATA__`, per-size stock from `POST /api/fulfiller/itemAvailability` (home delivery) | `8505627`, product URL |
+| `yodobashi` | `yodobashi.com/p<page>/?word=` HTML, 48 per page | `yodobashi.com/product/<id>/` HTML, stores from `yodobashi.com/ws/api/ec/storestocks/?sku=<id>` JSON | `100000001009510449`, product URL |
+
+`yodobashi` and `ltike` only answer HTTP/2 clients that send a browser's headers, so `shop` runs the system `curl` for them: one request per second, cookies in a private temporary directory that is removed at the end. A refusal (403, 429, 503, no answer or a reset stream) exits with code 3 and is not retried; without `curl` they exit with code 1.
 
 Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, a badge shows the range, e.g. `￥2,990～￥6,490`. Nitori `price` is the price the site lists for the product (its default variant), not necessarily the cheapest; Monotaro group `price` is the cheapest variant. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
 
@@ -158,6 +170,15 @@ Ratings: Tabelog scores out of 5 with two decimals, HotPepper Beauty review aver
 | `sumo.pia.jp/vacant/vaMM.jsp` | 販売状況 summary table, refreshed weekdays 11:00 and 17:00 JST; used only for seat classes no live page lists (`source: summary`) |
 | `sumo.pia.jp/seatMM.jsp` | Prices of summary-only seats: 平日, 土日祝 or 14日目・千秋楽 tier |
 
+`ltike` reads the public sales pages of ローチケ and buys nothing:
+
+| Page | Used for |
+|---|---|
+| `l-tike.com/leisure/usj/express_pass/`, `/studio_pass/` | Passes, from-prices, attractions, ids |
+| `l-tike.com/st1/<id>` | Sale periods of an Express Pass |
+| The calendar request of its day page | State per day; with `--date`, one more request per day for entry times and prices |
+| `l-tike.com/search/?lcd=<L-code>` | Days on sale of a Studio Pass, without a price or seats per day |
+
 Seat status values:
 
 | Status | Live page | Summary table |
@@ -195,6 +216,8 @@ Yahoo silently picks the first station when a name matches several (`otherQueryI
 - Apple `models` and `configure` cover Mac families (macbook-air, macbook-pro, macbook-neo, imac, mac-mini, mac-studio); iPad and iPhone buy pages use another layout. `refurb` covers mac, ipad and iphone.
 - Decathlon search and category list only what the site's search index holds, fewer than the category page's product count. Stock is per size for home delivery; store stock is not read. `--sort reviews` sorts by rating.
 - DCM (dcm-ekurashi.com) is not supported: DCM Online is suspended for a security inspection and every page redirects to a maintenance notice.
+- Yodobashi and ローチケ refuse clients at will; a refusal exits with code 3. `ltike days` shows one calendar month per sale period and says so when there are more.
+- Bic Camera is not supported: it answers search requests with 403.
 - Muji is not supported: muji.com does not answer plain HTTP clients.
 - `price` saves Keepa's chart image only. Numeric price history needs a paid Keepa API key.
 - Scraping is against Amazon's conditions of use. Heavy use gets the IP challenged (exit code 3).

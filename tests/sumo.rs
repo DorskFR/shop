@@ -66,7 +66,7 @@ fn text_helpers() {
 
 #[test]
 fn classic_ticket_page() {
-    let p = pia::parse_ticket_information(&fixture("info_masu.html"));
+    let p = pia::parse_ticket_information(&fixture("info_masu.html")).unwrap();
     assert_eq!(
         p.title,
         "チケット大相撲(4人マス)<紙チケット> / 大相撲一月場所〈マス席〉"
@@ -103,7 +103,7 @@ fn classic_ticket_page() {
 
 #[test]
 fn classic_chairs_page() {
-    let p = pia::parse_ticket_information(&fixture("info_isu.html"));
+    let p = pia::parse_ticket_information(&fixture("info_isu.html")).unwrap();
     assert_eq!(p.performances.len(), 15);
     let names: Vec<_> = p.performances[0]
         .seats
@@ -113,6 +113,27 @@ fn classic_chairs_page() {
     assert_eq!(names[..2], ["2階イスS席", "2階イスA席"]);
     assert!(names.contains(&"4人キッズ椅子B 引換券"));
     assert_eq!(p.performances[14].seats[0].price, Some(13000));
+}
+
+#[test]
+fn unreadable_sales_pages_are_errors() {
+    let broken = "<html><body>maintenance</body></html>";
+    assert!(pia::parse_ticket_information(broken).is_err());
+    let renamed = fixture("info_masu.html").replace("id=\"date_", "id=\"day_");
+    assert!(pia::parse_ticket_information(&renamed).is_err());
+    let withdrawn = "<html><body>現在、この発売で扱っている公演回はありません。</body></html>";
+    let page = pia::parse_ticket_information(withdrawn).unwrap();
+    assert!(page.performances.is_empty());
+
+    assert!(sumo::parse_matrix(broken).is_err());
+    let off_season = r#"<table class="table_scroll"><tr class="bg_gr"><th>日付</th></tr>
+<tr><th colspan="2">タマリ席</th></tr></table>"#;
+    assert!(sumo::parse_matrix(off_season).unwrap().dates.is_empty());
+
+    let event = january();
+    assert!(sumo::sale_groups(broken, &event, d("2026-12-05")).is_err());
+    let before = sumo::sale_groups(broken, &event, d("2026-12-04")).unwrap();
+    assert!(before.is_empty());
 }
 
 #[test]
@@ -146,7 +167,7 @@ fn y15_status_icons() {
 
 #[test]
 fn y15_ticket_page() {
-    let p = pia::parse_ticket_information(&fixture("tpia_masu1.html"));
+    let p = pia::parse_ticket_information(&fixture("tpia_masu1.html")).unwrap();
     assert_eq!(p.title, "大相撲一月場所〈マス席〉 | 一般発売(1人マス)");
     assert_eq!(p.sale.as_deref(), Some("一般発売"));
     assert_eq!(p.state.as_deref(), Some("予定枚数終了"));
@@ -344,12 +365,12 @@ fn sources() -> (
         (
             "4人マス席(紙チケット)".to_string(),
             "https://sumo.pia.jp/ticketInformation.do?eventCd=2635506&rlsCd=007".to_string(),
-            pia::parse_ticket_information(&fixture("info_masu.html")),
+            pia::parse_ticket_information(&fixture("info_masu.html")).unwrap(),
         ),
         (
             "チケットぴあ マス席 一般発売(1人マス)".to_string(),
             "https://t.pia.jp/pia/ticketInformation.do?eventCd=2635506&rlsCd=012".to_string(),
-            pia::parse_ticket_information(&fixture("tpia_masu1.html")),
+            pia::parse_ticket_information(&fixture("tpia_masu1.html")).unwrap(),
         ),
     ];
     (
@@ -471,7 +492,7 @@ fn open_seats_are_available() {
 <td class="td_base_normal_s" id="0_1"><a href="#"><strong><label id="zone_name_0_1">４人マスＡ席 60,000円 ※４名分</label></strong></a></td>
 <td class="td_base_normal_out" id="0_2"><span><strong><label id="zone_name_0_2">４人マスＢ席 44,000円 ※４名分</label></strong></span></td>
 </tr></table></body></html>"##;
-    let page = pia::parse_ticket_information(html);
+    let page = pia::parse_ticket_information(html).unwrap();
     assert_eq!(page.state.as_deref(), Some("発売中"));
     let st: Vec<_> = page.performances[0]
         .seats
@@ -495,4 +516,35 @@ fn open_seats_are_available() {
     assert!(wed.available);
     assert!(!a.days[0].available);
     assert!(!a.notes.iter().any(|n| n.contains("11:00 and 17:00")));
+
+    let filtered = |seat: &str, buyable: bool| {
+        let mut days = sumo::build(
+            &event,
+            &Sources {
+                groups: &groups,
+                matrix: None,
+                prices: &[],
+            },
+            d("2026-12-06"),
+        )
+        .days;
+        sumo::filter_seats(&mut days, Some(seat), buyable);
+        days
+    };
+    for (seat, rows, available) in [
+        ("4人マスS", 1, true),
+        ("4人マスB", 1, false),
+        ("4人マス", 3, true),
+        ("タマリ", 0, false),
+    ] {
+        let days = filtered(seat, false);
+        let wed = days.iter().find(|x| x.date == d("2027-01-20")).unwrap();
+        assert_eq!(
+            (wed.seats.len(), wed.available),
+            (rows, available),
+            "{seat}"
+        );
+    }
+    assert_eq!(filtered("4人マスS", true).len(), 1);
+    assert!(filtered("4人マスB", true).is_empty());
 }

@@ -339,7 +339,13 @@ pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
         .filter_map(|e| text(&e["item"]["name"]))
         .collect();
 
+    // The page carries at most 50 variants of a group.
+    let total = edges["pageInfo"]["totalCount"].as_u64().unwrap_or(0);
+    let partial = selected.is_none() && total > nodes.len() as u64;
     let mut badges = Vec::new();
+    if partial {
+        badges.push(format!("first {} of {total} variants only", nodes.len()));
+    }
     let price = match selected {
         Some(v) => v.price(),
         None => {
@@ -358,7 +364,8 @@ pub fn parse_item(html: &str, id: &Id) -> Result<Product> {
         Some(v) => v.can_order(),
         None => {
             let flags: Vec<bool> = nodes.iter().filter_map(Variant::can_order).collect();
-            (!flags.is_empty()).then(|| flags.iter().any(|f| *f))
+            let any = flags.iter().any(|f| *f);
+            (any || !(flags.is_empty() || partial)).then_some(any)
         }
     };
 

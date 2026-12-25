@@ -28,7 +28,7 @@ fn query(text: &str, page: u32, sort: Sort) -> Query<'_> {
 
 #[test]
 fn search_page() {
-    let page = parse_search(&fixture("search.html"), 1);
+    let page = parse_search(&fixture("search.html"), 1).unwrap();
     assert_eq!(page.total, Some(16589));
     assert_eq!(page.page, 1);
     assert_eq!(page.items.len(), 5);
@@ -57,7 +57,7 @@ fn search_page() {
 
 #[test]
 fn search_sale_and_out_of_stock() {
-    let page = parse_search(&fixture("search.html"), 1);
+    let page = parse_search(&fixture("search.html"), 1).unwrap();
     let sale = page.items.iter().find(|p| p.id == "147638").unwrap();
     assert_eq!(sale.price, Some(3217));
     assert_eq!(sale.list_price, Some(7607));
@@ -72,12 +72,25 @@ fn search_sale_and_out_of_stock() {
 
 #[test]
 fn search_empty_and_challenge() {
-    let page = parse_search("<html><body></body></html>", 3);
+    let page = parse_search(&fixture("search_empty.html"), 1).unwrap();
     assert!(page.items.is_empty());
-    assert_eq!(page.total, None);
+    assert_eq!(page.total, Some(0));
+
+    let past_the_end = r#"<div id="NoResultsProductsPage">
+<span data-testid="result-count">46 中0 - 46件の検索結果</span></div>"#;
+    let page = parse_search(past_the_end, 3).unwrap();
+    assert!(page.items.is_empty());
     assert_eq!(page.page, 3);
+
     assert!(is_challenge(&fixture("challenge.html")));
     assert!(!is_challenge(&fixture("search.html")));
+}
+
+#[test]
+fn search_broken() {
+    assert!(parse_search("<html><body>maintenance</body></html>", 1).is_err());
+    let renamed = fixture("search.html").replace("product-cell-container", "product-tile");
+    assert!(parse_search(&renamed, 1).is_err());
 }
 
 #[test]

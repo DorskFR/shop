@@ -100,7 +100,7 @@ fn yen(s: &str) -> Option<u64> {
     digits(whole)
 }
 
-pub fn parse_search(body: &str, page: u32) -> SearchPage {
+pub fn parse_search(body: &str, page: u32) -> Result<SearchPage> {
     let doc = Html::parse_document(body);
     let cell = sel("div.product-cell-container");
     let link = sel("a.product-link");
@@ -165,6 +165,11 @@ pub fn parse_search(body: &str, page: u32) -> SearchPage {
         });
     }
 
+    // Also served for a page past the last one.
+    if items.is_empty() && doc.select(&sel("#NoResultsProductsPage")).next().is_none() {
+        bail!("iHerb: no search results in the page (layout changed?)");
+    }
+
     let total = doc
         .select(&sel("[data-testid=result-count]"))
         .next()
@@ -180,7 +185,7 @@ pub fn parse_search(body: &str, page: u32) -> SearchPage {
             tail.reverse();
             digits(&tail.into_iter().collect::<String>())
         });
-    SearchPage { total, page, items }
+    Ok(SearchPage { total, page, items })
 }
 
 pub fn html_to_text(html: &str) -> String {
@@ -462,7 +467,7 @@ impl Connector for Iherb {
             if status >= 400 {
                 bail!("iHerb search returned HTTP {status}");
             }
-            let page = parse_search(&body, p);
+            let page = parse_search(&body, p)?;
             total = total.or(page.total);
             Ok(page.items)
         })?;

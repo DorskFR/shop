@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use scraper::{ElementRef, Html, Selector};
 
 use crate::{
@@ -182,6 +182,9 @@ pub fn list(fetcher: &Fetcher, include_past: bool) -> Result<Vec<Event>> {
         infos.push((m, parse_info(&fetch_page(fetcher, &info_url(m))?)));
     }
     let mut events = merge(&top, &infos);
+    if events.is_empty() {
+        bail!("no basho dates on {SITE} (layout changed?)");
+    }
     if !include_past {
         let today = Date::today_jst();
         events.retain(|e| e.end >= today);
@@ -239,6 +242,19 @@ pub fn parse_buy_groups(html: &str) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// [`parse_buy_groups`], but a page without a group is an error while the sale is on.
+pub fn sale_groups(html: &str, event: &Event, today: Date) -> Result<Vec<(String, String)>> {
+    let groups = parse_buy_groups(html);
+    let on_sale = event.general_sale.is_some_and(|g| g <= today) && today <= event.end;
+    if groups.is_empty() && on_sale {
+        bail!(
+            "{}: no seat groups although the general sale is open (layout changed?)",
+            event.buy_url
+        );
+    }
+    Ok(groups)
 }
 
 #[derive(Debug)]
@@ -314,10 +330,13 @@ fn matrix_status(class: &str) -> Option<Status> {
     }
 }
 
-/// `vacant/vaMM.jsp`: the day × seat-class summary table.
-pub fn parse_matrix(html: &str) -> Option<Matrix> {
+/// `vacant/vaMM.jsp`: the day × seat-class summary table, without days between two basho.
+pub fn parse_matrix(html: &str) -> Result<Matrix> {
     let doc = Html::parse_document(html);
-    let table = doc.select(&sel("table.table_scroll")).next()?;
+    let table = doc
+        .select(&sel("table.table_scroll"))
+        .next()
+        .context("no seat summary table in the page (layout changed?)")?;
     let title = doc
         .select(&sel("h2, h3, p"))
         .map(text)
@@ -389,7 +408,7 @@ pub fn parse_matrix(html: &str) -> Option<Matrix> {
         };
         rows.push(MatrixRow { name, cells });
     }
-    Some(Matrix { title, dates, rows })
+    Ok(Matrix { title, dates, rows })
 }
 
 /// Name used to match the same seat class across pages.
@@ -565,6 +584,24 @@ pub fn build(event: &Event, src: &Sources, today: Date) -> Availability {
     }
 }
 
+/// Keeps the seat classes whose name contains `seat` and, with `buyable`, only seats
+/// on sale and days that have one. A day's `available` then speaks of what is left.
+pub fn filter_seats(days: &mut Vec<Day>, seat: Option<&str>, buyable: bool) {
+    let seat = seat.map(seat_key);
+    for d in days.iter_mut() {
+        d.seats.retain(|s| {
+            (!buyable || s.status.buyable())
+                && seat
+                    .as_ref()
+                    .is_none_or(|k| seat_key(&s.name).contains(k.as_str()))
+        });
+        d.available = d.seats.iter().any(|s| s.status.buyable());
+    }
+    if buyable {
+        days.retain(|d| !d.seats.is_empty());
+    }
+}
+
 /// `大相撲一月場所〈マス席〉 | 一般発売（１人マス）` into `チケットぴあ マス席 一般発売(1人マス)`.
 pub fn ticket_pia_group(title: &str) -> String {
     let t = halfwidth(title);
@@ -584,36 +621,40 @@ pub fn ticket_pia_group(title: &str) -> String {
 
 pub fn availability(fetcher: &Fetcher, event: &Event, ticket_pia: bool) -> Result<Availability> {
     let month = event.start.month;
-    let links = parse_buy_groups(&fetch_page(fetcher, &event.buy_url)?);
+    let today = Date::today_jst();
+    let links = sale_groups(&fetch_page(fetcher, &event.buy_url)?, event, today)?;
     let mut groups = Vec::new();
     for (name, link) in links {
         let url = match pia::codes(&link) {
             Some((e, r)) => pia::info_url(SITE, &e, &r),
             None => link,
         };
-        let page = pia::parse_ticket_information(&fetch_page(fetcher, &url)?);
+        let page = pia::parse_ticket_information(&fetch_page(fetcher, &url)?)
+            .with_context(|| format!("{name}: {url}"))?;
         groups.push((name, url, page));
     }
     if ticket_pia {
         let event_page = fetch_page(fetcher, &ticket_pia_url(month))?;
         for url in pia::release_links(&event_page, pia::TICKET_PIA) {
             std::thread::sleep(Duration::from_secs(2));
-            let page = pia::parse_ticket_information(&fetch_page(fetcher, &url)?);
+            let page = pia::parse_ticket_information(&fetch_page(fetcher, &url)?)
+                .with_context(|| url.clone())?;
             if page.performances.iter().all(|p| p.seats.is_empty()) {
                 continue;
             }
             groups.push((ticket_pia_group(&page.title), url, page));
         }
     }
-    let matrix = parse_matrix(&fetch_page(fetcher, &vacant_url(month))?);
+    let matrix = parse_matrix(&fetch_page(fetcher, &vacant_url(month))?)
+        .with_context(|| vacant_url(month))?;
     let prices = parse_prices(&fetch_page(fetcher, &prices_url(month))?);
     Ok(build(
         event,
         &Sources {
             groups: &groups,
-            matrix: matrix.as_ref(),
+            matrix: Some(&matrix),
             prices: &prices,
         },
-        Date::today_jst(),
+        today,
     ))
 }

@@ -103,6 +103,25 @@ fn group_page_lists_variants() {
 }
 
 #[test]
+fn large_group_says_that_it_is_partial() {
+    let html = fixture("group.html");
+    let large = html.replace(r#"\"totalCount\":4}"#, r#"\"totalCount\":120}"#);
+    assert_ne!(large, html);
+    let id = Id::Group("00005028".into());
+    let p = parse_item(&large, &id).unwrap();
+    assert_eq!(p.badges, ["first 4 of 120 variants only", "￥681～￥1,208"]);
+    assert_eq!(p.price, Some(681));
+    assert_eq!(p.in_stock, Some(true));
+
+    let sold_out = |s: &str| s.replace(r#"\"canOrder\":true"#, r#"\"canOrder\":false"#);
+    assert_eq!(parse_item(&sold_out(&large), &id).unwrap().in_stock, None);
+    assert_eq!(
+        parse_item(&sold_out(&html), &id).unwrap().in_stock,
+        Some(false)
+    );
+}
+
+#[test]
 fn item_page_has_part_number_and_specs() {
     let p = parse_item(&fixture("item.html"), &Id::Item("02196704".into())).unwrap();
     assert_eq!(p.id, "02196704");

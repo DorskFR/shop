@@ -57,7 +57,7 @@
 | `--all` | sumo basho | Include basho that have ended |
 | `-d`, `--date YYYY-MM-DD` | sumo days | Only these days; repeat or separate with commas |
 | `--from`, `--to` | sumo days | Only days in this range |
-| `-s`, `--seat TEXT` | sumo days | Only seat classes whose name contains TEXT (`マス`, `イス`, `4人マス`, `タマリ`); full-width letters match |
+| `-s`, `--seat TEXT` | sumo days | Only seat classes whose name contains TEXT (`マス`, `イス`, `4人マス`, `タマリ`); full-width letters match. A day's `available` then covers only these |
 | `--available` | sumo days | Only seats with status `available`, `few` or `lottery`, and only days that have one |
 | `-d`, `--date YYYY-MM-DD` | ltike days | Only these days, with their price; at most 10, one request each |
 | `--from`, `--to`, `--available` | ltike days | Only days in this range, only days that can be bought |
@@ -132,7 +132,7 @@ Endpoint `https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701`
 
 `yodobashi` and `ltike` only answer HTTP/2 clients that send a browser's headers, so `shop` runs the system `curl` for them: one request per second, cookies in a private temporary directory that is removed at the end. A refusal (403, 429, 503, no answer or a reset stream) exits with code 3 and is not retried; without `curl` they exit with code 1.
 
-Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, a badge shows the range, e.g. `￥2,990～￥6,490`. Nitori `price` is the price the site lists for the product (its default variant), not necessarily the cheapest; Monotaro group `price` is the cheapest variant. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
+Prices are integers in yen. `price` is what the shop charges now; `list_price` is set only when the shop shows a higher regular price. Cainz and Monotaro prices include tax. When a Nitori product or a Monotaro product group has variants at different prices, a badge shows the range, e.g. `￥2,990～￥6,490`. Nitori `price` is the price the site lists for the product (its default variant), not necessarily the cheapest; Monotaro group `price` is the cheapest variant on the page. Rakuten `price` and `rating` are `null` when unknown (rating is `null` for items with no reviews).
 
 `in_stock` is `true` or `false` when the shop gives a flag and `null` when it gives none: Cainz `selectable`, Monotaro `canOrder`, Uniqlo `sales`, iHerb out-of-stock flag, IKEA stock API, Decathlon `available` in search and per-size stock in `item`. Nitori search has no stock data, so it is always `null`.
 
@@ -191,7 +191,7 @@ Seat status values:
 | `not_on_sale` | | — (`dash`), before the general sale |
 | `unknown` | anything else | |
 
-Pia answers bursts with HTTP 429 and an 「アクセスが集中しております」 page; `shop` retries with backoff (3, 6, 12 s) and exits with code 3 if it persists. Buying, the 定価リセール listings and resale alerts need a login, so the URLs point at the public sales pages. Resale trading opens on the first Monday after the general sale.
+Pia answers bursts with HTTP 429 and an 「アクセスが集中しております」 page; `shop` retries with backoff (3, 6, 12 s) and exits with code 3 if it persists. Buying, the 定価リセール listings and resale alerts need a login, so the URLs point at the public sales pages. Resale trading opens on the first Monday after the general sale. A sales page or summary table that cannot be read is an error (exit code 1), never "no seats".
 
 ## Transit endpoint
 
@@ -212,7 +212,7 @@ Yahoo silently picks the first station when a name matches several (`otherQueryI
 - Nitori answers in 8 to 10 seconds per request and reports no list price or item stock.
 - IKEA search has no offset, so page N fetches N pages of results. Stock is country-wide, not per store.
 - Cainz store stock is for the default pickup store the site picks; choosing a store needs a login. Cainz has no `reviews` or `newest` sort.
-- Monotaro search lists product groups; `item` on a group shows up to 50 variants with their order codes and part numbers. Monotaro has no `newest` sort.
+- Monotaro search lists product groups; `item` on a group shows up to 50 variants with their order codes and part numbers. For a larger group a badge says `first 50 of N variants only`: price and range cover those 50, and `in_stock` is `null` when none of them can be ordered. Monotaro has no `newest` sort.
 - Apple `models` and `configure` cover Mac families (macbook-air, macbook-pro, macbook-neo, imac, mac-mini, mac-studio); iPad and iPhone buy pages use another layout. `refurb` covers mac, ipad and iphone.
 - Decathlon search and category list only what the site's search index holds, fewer than the category page's product count. Stock is per size for home delivery; store stock is not read. `--sort reviews` sorts by rating.
 - DCM (dcm-ekurashi.com) is not supported: DCM Online is suspended for a security inspection and every page redirects to a maintenance notice.

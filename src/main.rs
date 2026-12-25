@@ -831,18 +831,7 @@ fn run_sumo(cmd: SumoCmd, json: bool, verbose: bool) -> Result<()> {
                     && from.is_none_or(|f| d.date >= f)
                     && to.is_none_or(|t| d.date <= t)
             });
-            let seat = seat.map(|s| sumo::seat_key(&s));
-            for d in &mut res.days {
-                d.seats.retain(|s| {
-                    (!available || s.status.buyable())
-                        && seat
-                            .as_ref()
-                            .is_none_or(|k| sumo::seat_key(&s.name).contains(k.as_str()))
-                });
-            }
-            if available {
-                res.days.retain(|d| !d.seats.is_empty());
-            }
+            sumo::filter_seats(&mut res.days, seat.as_deref(), available);
             emit(json, &res, || output::ticket_availability(&res))
         }
     }

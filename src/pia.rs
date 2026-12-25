@@ -115,15 +115,27 @@ fn split_zone(label: &str) -> (String, Option<u64>) {
     (name, price)
 }
 
-pub fn parse_ticket_information(html: &str) -> TicketPage {
+/// Pia's answer for a release that has no performance to sell.
+const NO_PERFORMANCE: &str = "扱っている公演回はありません";
+
+pub fn parse_ticket_information(html: &str) -> Result<TicketPage> {
     let doc = Html::parse_document(html);
-    if doc
+    let y15 = doc
         .select(&sel(".Y15-event-datetime-header"))
         .next()
-        .is_some()
-    {
-        return parse_y15(&doc);
+        .is_some();
+    let page = if y15 {
+        parse_y15(&doc)
+    } else {
+        parse_classic(&doc)
+    };
+    if page.performances.is_empty() && !html.contains(NO_PERFORMANCE) {
+        bail!("no performances in the ticket page (layout changed?)");
     }
+    Ok(page)
+}
+
+fn parse_classic(doc: &Html) -> TicketPage {
     let first = |s: &str| doc.select(&sel(s)).next().map(text);
     let sale_start = doc
         .select(&sel("#sale-kind p"))
